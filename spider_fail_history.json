@@ -2,5 +2,9 @@
   "collect/创享資源.json": {
     "first_fail_date": "2026-11-29",
     "last_fail_date": "2026-11-29"
+  },
+  "js/s/小红.json": {
+    "first_fail_date": "2026-11-29",
+    "last_fail_date": "2026-11-29"
   }
 }
