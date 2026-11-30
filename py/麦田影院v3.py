@@ -7,7 +7,9 @@
 """
 import re
 import sys
+import time
 import json
+import base64
 import urllib.parse
 import urllib.request
 
@@ -40,144 +42,198 @@ class Spider(Spider):
         return url
 
     def _extract_videos(self, html):
-        """从 HTML 中提取视频列表（适配苹果CMS常见卡片结构）"""
+        """从 HTML 中提取视频列表（兼容 img 标签、background-image 及兄弟节点结构）"""
         videos = []
         seen = set()
 
-        # 策略1：匹配包含 /voddetail/{id}.html 的卡片区块（兼容 data-original 懒加载与 src）
         block_pattern = re.compile(
-            r'<a[^>]+href="/voddetail/(\d+)\.html"[^>]*title="([^"]*)"[^>]*>(.*?)</a>',
+            r'<a[^>]+href="/voddetail/(\d+)\.html"([^>]*)>(.*?)</a>',
             re.DOTALL
         )
-        for vid, title, inner in block_pattern.findall(html):
+
+        # 覆盖 data-original, data-src, data-echo, data-url, data-lazy, src 以及 background-image
+        img_attr_re = re.compile(
+            r'(?:data-original|data-src|data-echo|data-url|data-lazy|src)\s*=\s*["\']([^"\']+\.(?:jpg|jpeg|png|webp|gif)[^"\']*)["\']',
+            re.IGNORECASE
+        )
+        bg_url_re = re.compile(
+            r'background(?:-image)?\s*:\s*url\(["\']?([^"\')]+)["\']?\)',
+            re.IGNORECASE
+        )
+
+        # 策略1：匹配带封面的 <a href="/voddetail/{id}.html">
+        for vid, a_attrs, inner in block_pattern.findall(html):
             if vid in seen:
                 continue
-            pic_m = re.search(r'(?:data-original|data-src|src)="([^"]+)"', inner)
-            pic = pic_m.group(1) if pic_m else self.default_pic
 
-            remark_m = re.search(r'class="[^"]*(?:pic-text|remarks|note|tag)[^"]*"[^>]*>([^<]+)<', inner)
+            title_m = re.search(r'title\s*=\s*["\']([^"\']+)["\']', a_attrs)
+            if not title_m:
+                title_m = re.search(r'(?:alt|title)\s*=\s*["\']([^"\']+)["\']', inner)
+            title = title_m.group(1).strip() if title_m else ""
+
+            combined = a_attrs + " " + inner
+            pic = ""
+            m_img = img_attr_re.search(combined)
+            if m_img:
+                pic = m_img.group(1)
+            else:
+                m_bg = bg_url_re.search(combined)
+                if m_bg:
+                    pic = m_bg.group(1)
+
+            remark_m = re.search(r'class="[^"]*(?:pic-text|remarks|note|tag|item-note)[^"]*"[^>]*>([^<]+)<', inner)
             remark = remark_m.group(1).strip() if remark_m else ""
+
+            if not pic:
+                continue
 
             seen.add(vid)
             videos.append({
                 "vod_id": vid,
-                "vod_name": title.strip() or vid,
+                "vod_name": title or vid,
                 "vod_pic": self._fix_url(pic),
                 "vod_remarks": remark
             })
 
-        # 策略2：兜底匹配（部分模板 title 在内部标签而非 a 标签属性上）
+        # 策略2：若图片与 <a> 属于平级兄弟节点（包裹在同一个卡片容器内）
         if not videos:
-            fallback_pattern = re.compile(
-                r'<a[^>]+href="/voddetail/(\d+)\.html"[^>]*>.*?'
-                r'<img[^>]+(?:data-original|src)="([^"]+)"[^>]+alt="([^"]*)"',
+            card_pattern = re.compile(
+                r'<(?:li|div)[^>]+class="[^"]*(?:vodlist__item|module-item|myui-vodlist__box|fed-list-item|item)[^"]*"[^>]*>(.*?)</(?:li|div)>',
                 re.DOTALL
             )
-            for vid, pic, name in fallback_pattern.findall(html):
+            for card in card_pattern.findall(html):
+                id_m = re.search(r'href="/voddetail/(\d+)\.html"', card)
+                if not id_m:
+                    continue
+                vid = id_m.group(1)
                 if vid in seen:
                     continue
+
+                title_m = re.search(r'(?:title|alt)\s*=\s*["\']([^"\']+)["\']', card)
+                title = title_m.group(1).strip() if title_m else vid
+
+                pic = self.default_pic
+                m_img = img_attr_re.search(card)
+                if m_img:
+                    pic = self._fix_url(m_img.group(1))
+                else:
+                    m_bg = bg_url_re.search(card)
+                    if m_bg:
+                        pic = self._fix_url(m_bg.group(1))
+
+                remark_m = re.search(r'class="[^"]*(?:pic-text|remarks|note|tag)[^"]*"[^>]*>([^<]+)<', card)
+                remark = remark_m.group(1).strip() if remark_m else ""
+
                 seen.add(vid)
                 videos.append({
                     "vod_id": vid,
-                    "vod_name": name.strip() or vid,
-                    "vod_pic": self._fix_url(pic),
-                    "vod_remarks": ""
+                    "vod_name": title,
+                    "vod_pic": pic,
+                    "vod_remarks": remark
                 })
 
         return videos
 
     def _get_play_data(self, html, vid):
         """
-        从苹果CMS详情页提取播放线路与剧集列表
-        返回: (play_from_list, play_url_list)
+        通用苹果CMS剧集提取（不依赖固定 class 名，直接匹配 /vodplay/{vid}-{sid}-{nid}.html）
         """
-        play_from = []
-        play_url = []
-
-        # 提取线路名称（常见结构：nav-tabs 或 module-tab-item）
-        tabs = re.findall(
-            r'class="[^"]*(?:module-tab-item|tab-item|nav-link)[^"]*"[^>]*>(?:<[^>]+>)*([^<]+)',
-            html
-        )
-        # 过滤掉非线路的干扰词
-        tabs = [t.strip() for t in tabs if t.strip() and len(t.strip()) < 20]
-
-        # 提取对应剧集列表区块
-        list_blocks = re.findall(
-            r'class="[^"]*(?:module-play-list-content|stui-content__playlist|myui-content__list)[^"]*"[^>]*>(.*?)</div>',
+        ep_matches = re.findall(
+            rf'<a[^>]+href="(/vodplay/{re.escape(str(vid))}-(\d+)-(\d+)\.html)"[^>]*>(.*?)</a>',
             html,
             re.DOTALL
         )
-        if not list_blocks:
-            list_blocks = re.findall(
-                r'<ul[^>]*class="[^"]*(?:playlist|sort-list)[^"]*"[^>]*>(.*?)</ul>',
+        if not ep_matches:
+            ep_matches = re.findall(
+                r'<a[^>]+href="(/vodplay/[^"-]+-(\d+)-(\d+)\.html)"[^>]*>(.*?)</a>',
                 html,
                 re.DOTALL
             )
 
-        for idx, block in enumerate(list_blocks):
-            ep_matches = re.findall(
-                r'<a[^>]+href="(/vodplay/[^"]+\.html)"[^>]*>(.*?)</a>',
-                block,
-                re.DOTALL
-            )
-            ep_list = []
-            for play_href, ep_raw in ep_matches:
-                ep_name = re.sub(r'<[^>]+>', '', ep_raw).strip()
-                if not ep_name:
-                    ep_name = f"第{len(ep_list) + 1}集"
-                # 传递 /vodplay/xxx.html 路径给 playerContent
-                ep_list.append(f"{ep_name}${play_href}")
+        if not ep_matches:
+            return [], []
 
-            if ep_list:
-                source_name = tabs[idx] if idx < len(tabs) else f"线路{idx + 1}"
-                play_from.append(source_name)
-                play_url.append("#".join(ep_list))
+        tabs = re.findall(
+            r'class="[^"]*(?:tab-item|module-tab-item|nav-link|playlist-tab)[^"]*"[^>]*>(?:<[^>]+>)*([^<]+)',
+            html
+        )
+        tabs = [t.strip() for t in tabs if t.strip() and len(t.strip()) < 20]
+
+        grouped = {}
+        sid_order = []
+        for play_href, sid, nid, ep_raw in ep_matches:
+            ep_name = re.sub(r'<[^>]+>', '', ep_raw).strip()
+            if not ep_name:
+                ep_name = f"第{nid}集"
+            if sid not in grouped:
+                grouped[sid] = []
+                sid_order.append(sid)
+            item = f"{ep_name}${play_href}"
+            if item not in grouped[sid]:
+                grouped[sid].append(item)
+
+        play_from = []
+        play_url = []
+        for idx, sid in enumerate(sid_order):
+            source_name = tabs[idx] if idx < len(tabs) else f"线路{sid}"
+            play_from.append(source_name)
+            play_url.append("#".join(grouped[sid]))
 
         return play_from, play_url
 
-    def _resolve_jmurl(self, raw_url, referer):
+    def _resolve_jmurl(self, raw_url, player_data, html, play_page_url):
         """
-        解析 player_aaaa 中的 url，若为加密串或解析接口则请求获取 jmurl 直链
+        根据 player_aaaa 与播放页 HTML 提取并请求真实 m3u8/jmurl 接口
         """
         if not raw_url:
             return ""
 
-        # 若本身已是直链
         if raw_url.startswith("http") and (".m3u8" in raw_url or ".mp4" in raw_url) and "getM3u8" not in raw_url:
             return raw_url
-
-        # 常见 nby / 聚合解析接口探测列表（若 player_aaaa 内的 url 是 NBY-xxx 等加密参数）
-        candidate_apis = []
-        if raw_url.startswith("http"):
-            candidate_apis.append(raw_url)
-        else:
-            encoded_u = urllib.parse.quote(raw_url)
-            candidate_apis.extend([
-                f"{self.site_url}/static/player/dplayer.php?url={encoded_u}",
-                f"https://jx.91by.top/api.php?url={encoded_u}",
-                f"https://play3.nbyjson.top:889/nby/m3u8/getM3u8?url={encoded_u}",
-            ])
 
         req_headers = {
             'User-Agent': self.headers['User-Agent'],
             'Accept': 'application/json, text/javascript, */*; q=0.01',
             'X-Requested-With': 'XMLHttpRequest',
-            'Referer': referer,
+            'Referer': play_page_url,
         }
+
+        candidate_apis = []
+        if raw_url.startswith("http"):
+            candidate_apis.append(raw_url)
+        else:
+            encoded_u = urllib.parse.quote(raw_url)
+            ts = int(time.time() * 1000)
+
+            js_urls = re.findall(r'<script[^>]+src="([^"]*player[^"]*\.js[^"]*)"', html)
+            for js_u in js_urls:
+                full_js_url = self._fix_url(js_u)
+                try:
+                    js_resp = self.fetch(full_js_url, headers=req_headers)
+                    if js_resp and js_resp.text:
+                        api_m = re.search(r'(https?://[^"\'\s]+(?:getM3u8|api|jx|parse)[^"\'\s]*)', js_resp.text)
+                        if api_m:
+                            base_api = api_m.group(1)
+                            sep = "&" if "?" in base_api else "?"
+                            candidate_apis.append(f"{base_api}{sep}url={encoded_u}&time={ts}")
+                except Exception:
+                    pass
+
+            candidate_apis.extend([
+                f"https://play3.nbyjson.top:889/nby/m3u8/getM3u8?name=jx.91by.top&time={ts}&url={encoded_u}",
+                f"https://jx.91by.top/api.php?url={encoded_u}",
+            ])
 
         for api_url in candidate_apis:
             try:
                 req = urllib.request.Request(api_url, headers=req_headers)
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     text = resp.read().decode('utf-8', errors='ignore').strip()
-                    # 匹配你提供的 JSON 结构: {"jmurl": "...", "urltype": "hls"}
                     if '"jmurl"' in text:
                         data = json.loads(text)
                         jmurl = data.get("jmurl", "").replace("\\/", "/")
                         if jmurl.startswith("http"):
                             return jmurl
-                    # 兜底正则提取 jmurl 或 url 字段
                     m = re.search(r'"(?:jmurl|url)"\s*:\s*"(http[^"]+)"', text)
                     if m:
                         return m.group(1).replace("\\/", "/")
@@ -250,14 +306,12 @@ class Spider(Spider):
         year = extend.get("year", "")
         by = extend.get("by", "")
 
-        # 无筛选条件时直接走 /vodtype/{tid}-{page}.html 或 /vodtype/{tid}.html
         if not area and not year and not by:
             if page == 1:
                 url = f"{self.site_url}/vodtype/{tid}.html"
             else:
                 url = f"{self.site_url}/vodtype/{tid}-{page}.html"
         else:
-            # 苹果CMS标准筛选路由 /vodshow/{id}-{area}-{by}-{class}-{lang}-{letter}---{page}---{year}.html
             url = f"{self.site_url}/vodshow/{tid}-{area}-{by}-----{page}---{year}.html"
 
         resp = self.fetch(url, headers=self.headers)
@@ -283,7 +337,6 @@ class Spider(Spider):
     def searchContent(self, key, quick, pg="1"):
         page = int(pg) if pg else 1
         encoded = urllib.parse.quote(key)
-        # 苹果CMS常见搜索路由
         if page == 1:
             url = f"{self.site_url}/vodsearch/-------------.html?wd={encoded}"
         else:
@@ -342,7 +395,7 @@ class Spider(Spider):
             if img_m:
                 pic = self._fix_url(img_m.group(1))
 
-        # ---- 影视信息（通用字段正则提取）----
+        # ---- 影视信息 ----
         def extract_meta(label_pattern):
             m = re.search(
                 rf'(?:{label_pattern})[：:]\s*(?:</span>|</div>|<p>)?\s*(.*?)(?:</p>|</div>|</li>)',
@@ -396,34 +449,29 @@ class Spider(Spider):
         resp = self.fetch(play_page_url, headers=play_headers)
         if resp:
             html = resp.text
-            # 1. 提取苹果CMS播放器核心配置 var player_aaaa = {...}
-            m = re.search(r'var\s+player_aaaa\s*=\s*(\{.*?\})\s*</script>', html, re.DOTALL)
+            m = re.search(r'var\s+player_aaaa\s*=\s*(\{.*?\})\s*(?:;|</script>|\n)', html, re.DOTALL)
             if m:
                 try:
                     player_data = json.loads(m.group(1))
                     raw_url = player_data.get("url", "")
                     encrypt = int(player_data.get("encrypt", 0))
 
-                    # 处理苹果CMS内置 URL 编码加密
                     if encrypt == 1:
                         raw_url = urllib.parse.unquote(raw_url)
                     elif encrypt == 2:
-                        import base64
                         raw_url = urllib.parse.unquote(base64.b64decode(raw_url).decode('utf-8'))
 
-                    # 尝试解析出最终的 jmurl / m3u8 直链
-                    real_m3u8 = self._resolve_jmurl(raw_url, play_page_url)
+                    real_m3u8 = self._resolve_jmurl(raw_url, player_data, html, play_page_url)
                     if real_m3u8:
                         return {
                             "parse": 0,
                             "url": real_m3u8,
                             "header": {
                                 'User-Agent': self.headers['User-Agent'],
-                                'Referer': play_page_url
+                                'Referer': "https://jx.91by.top/"
                             }
                         }
 
-                    # 若未直接拿到 m3u8 但拿到有效链接，交由嗅探解析
                     if raw_url.startswith("http"):
                         return {
                             "parse": 1,
@@ -433,7 +481,6 @@ class Spider(Spider):
                 except Exception:
                     pass
 
-            # 2. 若页面源码中直接暴露了 jmurl
             jm_m = re.search(r'"jmurl"\s*:\s*"(http[^"]+)"', html)
             if jm_m:
                 jmurl = jm_m.group(1).replace("\\/", "/")
@@ -442,11 +489,10 @@ class Spider(Spider):
                     "url": jmurl,
                     "header": {
                         'User-Agent': self.headers['User-Agent'],
-                        'Referer': play_page_url
+                        'Referer': "https://jx.91by.top/"
                     }
                 }
 
-        # 兜底返回播放页地址進行 WebView 嗅探
         return {
             "parse": 1,
             "url": play_page_url,
