@@ -42,7 +42,7 @@ class Spider(Spider):
         return url
 
     def _extract_videos(self, html):
-        """从 HTML 中提取视频列表（兼容 img 标签、background-image 及兄弟节点结构）"""
+        """从 HTML 中提取视频列表（先建立 vid->片名 映射，再匹配封面图）"""
         videos = []
         seen = set()
 
@@ -51,7 +51,27 @@ class Spider(Spider):
             re.DOTALL
         )
 
-        # 覆盖 data-original, data-src, data-echo, data-url, data-lazy, src 以及 background-image
+        # 第一步：扫描全页建立 {vid: 真实片名} 映射表（解决图片<a>和文字<a>分离的问题）
+        title_map = {}
+        for vid, a_attrs, inner in block_pattern.findall(html):
+            # 1. 优先取 a 标签的 title 属性
+            t_m = re.search(r'title\s*=\s*["\']([^"\']+)["\']', a_attrs)
+            if t_m and t_m.group(1).strip():
+                title_map[vid] = t_m.group(1).strip()
+                continue
+            # 2. 取内部 img 的 alt 或标签的 title
+            t_m = re.search(r'(?:alt|title)\s*=\s*["\']([^"\']+)["\']', inner)
+            if t_m and t_m.group(1).strip():
+                title_map[vid] = t_m.group(1).strip()
+                continue
+            # 3. 取纯文字链接里的文本（排除状态标签干扰）
+            clean_inner = re.sub(r'<span[^>]*>.*?</span>', '', inner, flags=re.DOTALL)
+            txt = re.sub(r'<[^>]+>', '', clean_inner).strip()
+            if txt and not txt.isdigit() and len(txt) < 50:
+                if vid not in title_map:
+                    title_map[vid] = txt
+
+        # 第二步：匹配带封面的 <a href="/voddetail/{id}.html"> 并填入对应片名
         img_attr_re = re.compile(
             r'(?:data-original|data-src|data-echo|data-url|data-lazy|src)\s*=\s*["\']([^"\']+\.(?:jpg|jpeg|png|webp|gif)[^"\']*)["\']',
             re.IGNORECASE
@@ -61,15 +81,9 @@ class Spider(Spider):
             re.IGNORECASE
         )
 
-        # 策略1：匹配带封面的 <a href="/voddetail/{id}.html">
         for vid, a_attrs, inner in block_pattern.findall(html):
             if vid in seen:
                 continue
-
-            title_m = re.search(r'title\s*=\s*["\']([^"\']+)["\']', a_attrs)
-            if not title_m:
-                title_m = re.search(r'(?:alt|title)\s*=\s*["\']([^"\']+)["\']', inner)
-            title = title_m.group(1).strip() if title_m else ""
 
             combined = a_attrs + " " + inner
             pic = ""
@@ -81,56 +95,19 @@ class Spider(Spider):
                 if m_bg:
                     pic = m_bg.group(1)
 
-            remark_m = re.search(r'class="[^"]*(?:pic-text|remarks|note|tag|item-note)[^"]*"[^>]*>([^<]+)<', inner)
-            remark = remark_m.group(1).strip() if remark_m else ""
-
             if not pic:
                 continue
+
+            remark_m = re.search(r'class="[^"]*(?:pic-text|remarks|note|tag|item-note)[^"]*"[^>]*>([^<]+)<', inner)
+            remark = remark_m.group(1).strip() if remark_m else ""
 
             seen.add(vid)
             videos.append({
                 "vod_id": vid,
-                "vod_name": title or vid,
+                "vod_name": title_map.get(vid, vid),
                 "vod_pic": self._fix_url(pic),
                 "vod_remarks": remark
             })
-
-        # 策略2：若图片与 <a> 属于平级兄弟节点（包裹在同一个卡片容器内）
-        if not videos:
-            card_pattern = re.compile(
-                r'<(?:li|div)[^>]+class="[^"]*(?:vodlist__item|module-item|myui-vodlist__box|fed-list-item|item)[^"]*"[^>]*>(.*?)</(?:li|div)>',
-                re.DOTALL
-            )
-            for card in card_pattern.findall(html):
-                id_m = re.search(r'href="/voddetail/(\d+)\.html"', card)
-                if not id_m:
-                    continue
-                vid = id_m.group(1)
-                if vid in seen:
-                    continue
-
-                title_m = re.search(r'(?:title|alt)\s*=\s*["\']([^"\']+)["\']', card)
-                title = title_m.group(1).strip() if title_m else vid
-
-                pic = self.default_pic
-                m_img = img_attr_re.search(card)
-                if m_img:
-                    pic = self._fix_url(m_img.group(1))
-                else:
-                    m_bg = bg_url_re.search(card)
-                    if m_bg:
-                        pic = self._fix_url(m_bg.group(1))
-
-                remark_m = re.search(r'class="[^"]*(?:pic-text|remarks|note|tag)[^"]*"[^>]*>([^<]+)<', card)
-                remark = remark_m.group(1).strip() if remark_m else ""
-
-                seen.add(vid)
-                videos.append({
-                    "vod_id": vid,
-                    "vod_name": title,
-                    "vod_pic": pic,
-                    "vod_remarks": remark
-                })
 
         return videos
 
