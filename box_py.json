@@ -15,7 +15,7 @@
       "key": "py_芒果TV_chk",
       "name": "[PY] 芒果TV_chk (63ms)",
       "type": 3,
-      "api": "./py/芒果TV_chk.py",
+      "api": "./py/芒果_chk.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
@@ -429,7 +429,10 @@
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.wangfei.tv"
+      "ext": {
+      "cookie": "cf_clearance=CqqoK6Si6dJZZN1O-BmI6zuh8InVVa_sj8iA8vTMc2aRAltg7nN_i6_Lzh0AYKGSgBxD7VrVLbHniV-cpDTA5iXK271TR9eVgiLFI865JyJwZRYU4TVD5b555UU7IPwf1LTCAaY_8kNRE0g2fSDBwrtvntiPJfrjzENTleMPXx7FIJonixSQ4ZOo8jr11pxiRCGH5tgRNgQtj5LJs6YANa02aHJTeLUhxspeiRmIyvtMDAVNb1Rocee7KkN2TYhp4tjWA0rL_-YnflAWBDtMPH3YCGZ5KVEUIHX5VOxtY-5XmPCrvXkmd5OmyIZZM0PjyuwCITn-n4LmzdGz2In3xd2CjThi_eAU1cntVjOskf0cEiNHms1QuSMFHg",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+      }
     },
     {
       "key": "py_huavod",
