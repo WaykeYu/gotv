@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # 仙腾影院 m.slwgb.com — OK影视 / TvBox Python 源
-# 优化版 v5:
-#   - 直接锚定 /upload/vod/ 图床特征提取片卡（无视 alt/class/style 改版）
-#   - 放宽详情页链接 href 匹配规则，防止因路径变化丢弃卡片
-#   - 内置图床 Referer 防盗链代理 (localProxy)
-#   - 首条卡片异常时输出诊断信息，方便快速定位
+# 优化版 v6:
+#   - 锚定 /upload/vod/ 图床特征提取片卡与封面（兼容新版 <img> 与旧版 data-original）
+#   - 采用括号计数解析 player_aaaa，修复 \/ 转义斜线与 CDN Referer 拦截导致无法播放的问题
+#   - 内置图床 Referer 防盗链代理开关 (USE_IMG_PROXY)
+#   - 有界 LRU+TTL 缓存，避免长期运行内存泄漏
 
 import sys
 sys.path.append('..')
@@ -18,6 +18,7 @@ from urllib.parse import quote, unquote
 
 
 def bounded_cache(ttl=300, maxsize=128):
+    """带容量上限与过期时间的缓存装饰器"""
     def decorator(func):
         cache_data = OrderedDict()
 
@@ -45,7 +46,7 @@ def bounded_cache(ttl=300, maxsize=128):
 class Spider(Spider):
 
     HOST = "https://m.slwgb.com"
-    # 若图床有防盗链导致播放器不显示封面，可将此项设为 True
+    # 若图床开启防盗链导致封面不显示，可将此项改为 True 启用本地代理转发
     USE_IMG_PROXY = False
 
     CATE = {
@@ -109,18 +110,15 @@ class Spider(Spider):
 
     UA = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
 
-    # ── 核心锚点正则：直接抓取所有 /upload/vod/ 海报图 URL（兼容 src、data-src、data-original、background-image） ──
+    # ── 片卡与图片正则 ──
     RE_VOD_IMG_URL = re.compile(
         r'((?:https?:)?//[^\s"\'<>()]+/upload/vod/[^\s"\'<>()]+\.(?:webp|jpg|jpeg|png|gif))',
         re.I
     )
-    # 兼容相对路径 /upload/vod/...
     RE_VOD_IMG_REL = re.compile(
         r'["\'\(](/upload/vod/[^\s"\'<>()]+\.(?:webp|jpg|jpeg|png|gif))',
         re.I
     )
-
-    # 通用链接与标题提取（适配 /pian/123.html、/vod/123.html、/detail/123.html 等）
     RE_DETAIL_LINK = re.compile(
         r'<a\b[^>]*href=["\']([^"\']*?/(?:pian|vod|detail|movie|video|show)/(\d+)\.html|/\d+\.html)["\'][^>]*>(.*?)</a>',
         re.S | re.I
@@ -131,24 +129,20 @@ class Spider(Spider):
     )
     RE_ATTR_TITLE = re.compile(r'\b(?:title|alt)=["\']([^"\']+)["\']', re.I)
     RE_PIC_TEXT = re.compile(r'(?:pic-text|remarks|note|tag|state)[^>]*>([^<]+)<', re.I)
-
-    # 旧版与纯文本兜底
-    RE_THUMB = re.compile(r'ewave-vodlist__thumb')
     RE_TEXT_ITEM = re.compile(
         r'top-line-dot[^>]*?href=["\']([^"\']*)["\'][^>]*?title=["\']([^"\']*)["\'][^>]*>'
         r'(?:<span[^>]*>([^<]*)</span>)?([^<]*)</a>', re.S
     )
 
-    # 详情页字段
+    # ── 详情页字段正则 ──
     RE_H1_TITLE = re.compile(r'<h1[^>]*>(.*?)</h1>', re.S)
     RE_SCORE = re.compile(r'class=["\']score[^"\']*["\'][^>]*>([\d.]+)</span>')
     RE_DESC_SHORT = re.compile(r'简介[：:]\s*</span>(.*?)(?:<a|</p>|</div>)', re.S)
     RE_DESC_FULL = re.compile(r'id=["\']desc["\'].*?<p[^>]*>(.*?)</p>', re.S)
     RE_OG_IMAGE = re.compile(r'<meta[^>]*og:image[^>]*content=["\']([^"\']+)["\']', re.I)
-    RE_PLACEHOLDER = re.compile(r'(load|placeholder|blank|icon|logo|default)', re.I)
     RE_TITLE_TAG = re.compile(r'<title>([^<]*)</title>')
 
-    # 播放列表
+    # ── 播放列表正则 ──
     RE_PLAY_TAB = re.compile(r'href=["\']#playlist(\d+)["\'][^>]*>\s*([^<]*)\s*</a>', re.S)
     RE_PLAY_EP = re.compile(
         r'href=["\']/pianduo/(\d+)-(\d+)-(\d+)\.html["\'][^>]*>\s*([^<]*)\s*</a>', re.S
@@ -156,14 +150,7 @@ class Spider(Spider):
     RE_PLAY_LIST = re.compile(r'<div[^>]*id=["\']playlist(\d+)["\'][^>]*>(.*?)</div>', re.S)
     RE_PLAY_ITEM = re.compile(r'<a[^>]*href=["\']/pianduo/(\d+)-(\d+)-(\d+)\.html["\'][^>]*>([^<]*)</a>', re.S)
 
-    # 播放器变量
-    RE_PLAYER_AAAA = re.compile(r'player_aaaa\s*=\s*(\{.*?\})\s*</script>', re.S)
-    RE_PLAYER_DATA = re.compile(r'player_data\s*=\s*(\{.*?\})\s*[;<]', re.S)
-    RE_MEDIA_M3U8 = re.compile(r'(https?://[^\s"\'<>]+\.m3u8[^\s"\'<>]*)', re.I)
-    RE_MEDIA_MP4 = re.compile(r'(https?://[^\s"\'<>]+\.mp4[^\s"\'<>]*)', re.I)
-    RE_MEDIA_FLV = re.compile(r'(https?://[^\s"\'<>]+\.flv[^\s"\'<>]*)', re.I)
-    RE_PLAYER_GENERIC = re.compile(r'(player_\w+)\s*=\s*(\{[^}]+\})', re.S)
-
+    # ── 分页与杂项正则 ──
     RE_PAGECOUNT = re.compile(r'/prew/\w+--------(\d+)---[\w.]*\.html')
     RE_PAGECOUNT2 = re.compile(r'(\d+)/(\d+)')
     REM_TAG = re.compile(r'<[^>]+>')
@@ -203,7 +190,6 @@ class Spider(Spider):
 
     def homeVideoContent(self):
         try:
-            # 优先抓分类页，若为空则回退抓首页
             html = self._fetch_html(self.HOST + "/prew/dianying-----------.html")
             videos = self._parse_list_html(html)
             if not videos:
@@ -325,6 +311,68 @@ class Spider(Spider):
         url = "{0}/pianduo/{1}-{2}-{3}.html".format(self.HOST, vod_id, sid, nid)
         return self._fetch_html(url)
 
+    def _extract_balanced_json(self, html, var_name):
+        """通过大括号计数精确提取 JS 对象，避免多行脚本导致正则截断失败"""
+        m = re.search(r'\b' + re.escape(var_name) + r'\s*=\s*\{', html)
+        if not m:
+            return {}
+        start = m.end() - 1
+        depth = 0
+        in_str = False
+        quote_char = ''
+        escape = False
+
+        for i in range(start, min(len(html), start + 15000)):
+            ch = html[i]
+            if escape:
+                escape = False
+                continue
+            if ch == '\\':
+                escape = True
+                continue
+            if in_str:
+                if ch == quote_char:
+                    in_str = False
+                continue
+            if ch in ('"', "'"):
+                in_str = True
+                quote_char = ch
+            elif ch == '{':
+                depth += 1
+            elif ch == '}':
+                depth -= 1
+                if depth == 0:
+                    raw_obj = html[start:i + 1]
+                    try:
+                        return json.loads(raw_obj)
+                    except Exception:
+                        url_m = re.search(r'["\']url["\']\s*:\s*["\']([^"\']+)["\']', raw_obj)
+                        enc_m = re.search(r'["\']encrypt["\']\s*:\s*(\d+)', raw_obj)
+                        if url_m:
+                            return {
+                                "url": url_m.group(1),
+                                "encrypt": int(enc_m.group(1)) if enc_m else 0
+                            }
+                    break
+        return {}
+
+    def _extract_player_data(self, html):
+        for var_name in ("player_aaaa", "player_data", "player_config"):
+            data = self._extract_balanced_json(html, var_name)
+            if data and data.get("url"):
+                return data
+        return {}
+
+    def _extract_media_url(self, html):
+        m = re.search(
+            r'(https?:(?:\\/|/){2}[^\s"\'<>]+?\.(?:m3u8|mp4|flv)(?:[^\s"\'<>]*))',
+            html,
+            re.I
+        )
+        if m:
+            return m.group(1).replace('\\/', '/')
+        return ""
+
     def playerContent(self, flag, id, vipFlags):
         result = {"parse": 1, "url": "", "header": ""}
         try:
@@ -337,29 +385,40 @@ class Spider(Spider):
 
             html = self._get_play_html(vod_id, sid, nid)
 
+            # 1. 解析 player_aaaa
             player_json = self._extract_player_data(html)
             if player_json and player_json.get('url', ''):
-                real_url = player_json['url']
-                encrypt = player_json.get('encrypt', 0)
+                real_url = str(player_json['url']).replace('\\/', '/').strip()
+                encrypt = int(player_json.get('encrypt', 0) or 0)
                 if encrypt == 1:
                     real_url = unquote(real_url)
                 elif encrypt == 2:
                     real_url = self._aes_decrypt(real_url, html)
+
+                real_url = real_url.replace('\\/', '/').strip()
+                if re.search(r'\.(?:m3u8|mp4|flv)(?:\?|$)', real_url, re.I):
+                    return {
+                        "parse": 0,
+                        "playUrl": "",
+                        "url": real_url,
+                        "header": json.dumps({"User-Agent": self.UA})
+                    }
                 return {
-                    "parse": 0,
-                    "playUrl": "",
+                    "parse": 1,
                     "url": real_url,
                     "header": json.dumps(self._play_header())
                 }
 
+            # 2. 兜底提取页面内转义或未转义的媒体直链
             media_url = self._extract_media_url(html)
             if media_url:
                 return {
                     "parse": 0,
                     "url": media_url,
-                    "header": json.dumps(self._play_header())
+                    "header": json.dumps({"User-Agent": self.UA})
                 }
 
+            # 3. 最终回退嗅探播放页
             result = {
                 "parse": 1,
                 "url": play_page_url,
@@ -420,7 +479,6 @@ class Spider(Spider):
         videos = []
         seen = set()
 
-        # 收集所有出现 /upload/vod/ 图片的位置（兼容完整域名与相对路径）
         img_matches = list(self.RE_VOD_IMG_URL.finditer(html))
         if not img_matches:
             img_matches = list(self.RE_VOD_IMG_REL.finditer(html))
@@ -430,12 +488,10 @@ class Spider(Spider):
             if not pic:
                 continue
 
-            # 以图片 URL 为中心前后各取 450 字符（覆盖外层 <li> / <div class="item"> 卡片容器）
             start = max(0, m.start() - 450)
             end = min(len(html), m.end() + 450)
             ctx = html[start:end]
 
-            # 1. 提取影片 ID（排除列表分页链接 /prew/ 与搜索链接）
             vid = ""
             for hm in self.RE_ANY_DETAIL_HREF.finditer(ctx):
                 href = hm.group(1)
@@ -447,7 +503,6 @@ class Spider(Spider):
             if not vid or vid in seen:
                 continue
 
-            # 2. 提取片名（优先找 title/alt 属性，其次找卡片内的链接文本）
             title = ""
             for am in self.RE_ATTR_TITLE.finditer(ctx):
                 cand = self._clean_title(am.group(1))
@@ -467,7 +522,6 @@ class Spider(Spider):
             if not title:
                 continue
 
-            # 3. 提取角标（如 HD、更新至XX集）
             rm = self.RE_PIC_TEXT.search(ctx)
             remarks = html_mod.unescape(rm.group(1)).strip() if rm else ""
 
@@ -479,7 +533,6 @@ class Spider(Spider):
                 "vod_remarks": remarks
             })
 
-        # ── 兜底：纯文本排行列表项 ──
         if not videos:
             for m in self.RE_TEXT_ITEM.finditer(html):
                 href = m.group(1)
@@ -658,29 +711,7 @@ class Spider(Spider):
 
         return "默认线路", "播放$" + vod_id + "___0___0"
 
-    # ════════════ 播放器解析 ════════════
-
-    def _extract_player_data(self, html):
-        for pat in (self.RE_PLAYER_AAAA, self.RE_PLAYER_DATA):
-            m = pat.search(html)
-            if m:
-                try:
-                    return json.loads(m.group(1))
-                except Exception:
-                    pass
-        m = self.RE_PLAYER_GENERIC.search(html)
-        if m:
-            try:
-                return json.loads(m.group(2))
-            except Exception:
-                pass
-        return {}
-
-    def _extract_media_url(self, html):
-        m = self.RE_MEDIA_M3U8.search(html) or self.RE_MEDIA_MP4.search(html)
-        if not m:
-            m = self.RE_MEDIA_FLV.search(html)
-        return m.group(1) if m else ""
+    # ════════════ AES 解密与代理 ════════════
 
     def _aes_decrypt(self, encrypted, html):
         try:
@@ -694,8 +725,6 @@ class Spider(Spider):
             return decrypted[:-pad].decode('utf-8', errors='ignore')
         except Exception:
             return encrypted
-
-    # ════════════ 通用与图片防盗链代理 ════════════
 
     def isVideoFormat(self, url):
         pass
