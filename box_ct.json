@@ -111,24 +111,6 @@
       "ext": "proxy"
     },
     {
-      "key": "极速资源",
-      "name": "极速 | 采集",
-      "type": 1,
-      "api": "https://jszyapi.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "百度云资源",
-      "name": "百度云 | 采集",
-      "type": 1,
-      "api": "https://api.apibdzy.com/api.php/provide/vod",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
       "key": "飄零资源",
       "name": "飄零 | 采集",
       "type": 1,
@@ -157,6 +139,24 @@
       "ext": "proxy"
     },
     {
+      "key": "极速资源",
+      "name": "极速 | 采集",
+      "type": 1,
+      "api": "https://jszyapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "百度云资源",
+      "name": "百度云 | 采集",
+      "type": 1,
+      "api": "https://api.apibdzy.com/api.php/provide/vod",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
       "key": "金鹰",
       "name": "金鹰 | 采集",
       "type": 1,
@@ -174,6 +174,16 @@
       "quickSearch": 1,
       "changeable": 1,
       "playUrl": "https://www.gszyv.com/m3u8/?url="
+    },
+    {
+      "key": "虎牙资源",
+      "name": "虎牙 | 采集",
+      "type": 1,
+      "api": "https://www.huyaapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "playUrl": "https://huyajx.com/play/?url="
     },
     {
       "key": "新浪",
@@ -207,42 +217,21 @@
       "key": "ok资源",
       "name": "ok | 采集",
       "type": 1,
-      "api": "https://api.xjzyapi.com/provide/vod/",
+      "api": "https://api.okzyw.net/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
-      "filterable": 1
-    },
-    {
-      "key": "新极品资源",
-      "name": "新极品 | 采集",
-      "type": 1,
-      "api": "https://jipinvip1.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "playUrl": "https://jipinvip1.com/m3u8/?url=",
-      "filterable": 1
-    },
-    {
-      "key": "牛牛資源",
-      "name": "牛牛 | 采集",
-      "type": 1,
-      "api": "https://api.niuniuzy.me/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
+      "playUrl": "https://jiexi.okzyw.org/m3u8/?url=",
       "ext": "proxy"
     },
     {
-      "key": "虎牙资源",
-      "name": "虎牙 | 采集",
+      "key": "无尽",
+      "name": "无尽 | 采集",
       "type": 1,
-      "api": "https://www.huyaapi.com/api.php/provide/vod/",
+      "api": "https://api.wujinapi.net/api.php/provide/vod/",
       "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "playUrl": "https://huyajx.com/play/?url="
+      "quickSearch": 0,
+      "changeable": 1
     },
     {
       "key": "ikun",
@@ -264,16 +253,6 @@
       "changeable": 1
     },
     {
-      "key": "小雞資源",
-      "name": "小雞 | 采集",
-      "type": 1,
-      "api": "https://api.xjzyapi.com/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "filterable": 1
-    },
-    {
       "key": "红牛资源",
       "name": "红牛 | 采集",
       "type": 1,
@@ -283,12 +262,22 @@
       "changeable": 1
     },
     {
-      "key": "无尽",
-      "name": "无尽 | 采集",
+      "key": "牛牛資源",
+      "name": "牛牛 | 采集",
       "type": 1,
-      "api": "https://api.wujinapi.net/api.php/provide/vod/",
+      "api": "https://api.niuniuzy.me/api.php/provide/vod/",
       "searchable": 1,
-      "quickSearch": 0,
+      "quickSearch": 1,
+      "changeable": 1,
+      "ext": "proxy"
+    },
+    {
+      "key": "樱花資源",
+      "name": "樱花 | 采集",
+      "type": 1,
+      "api": "https://m3u8.apiyhzy.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
       "changeable": 1
     },
     {
@@ -301,22 +290,45 @@
       "changeable": 1
     },
     {
-      "key": "樱花資源",
-      "name": "樱花 | 采集",
+      "key": "快车资源",
+      "name": "快车 | 采集",
       "type": 1,
-      "api": "https://m3u8.apiyhzy.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 0,
-      "changeable": 1
-    },
-    {
-      "key": "360",
-      "name": "360 | 采集",
-      "type": 1,
-      "api": "https://360zy.com/api.php/provide/vod/",
+      "api": "https://caiji.kuaichezy.org/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1
+    },
+    {
+      "key": "魔都资源",
+      "name": "魔都 | 采集",
+      "type": 1,
+      "api": "https://www.mdzyapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "playUrl": "https://www.modujiexi66.com/?url=",
+      "ext": "proxy"
+    },
+    {
+      "key": "小雞資源",
+      "name": "小雞 | 采集",
+      "type": 1,
+      "api": "https://api.xjzyapi.com/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "filterable": 1
+    },
+    {
+      "key": "新极品资源",
+      "name": "新极品 | 采集",
+      "type": 1,
+      "api": "https://jipinvip1.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "playUrl": "https://jipinvip1.com/m3u8/?url=",
+      "filterable": 1
     },
     {
       "key": "厂长資源",
@@ -334,24 +346,6 @@
       "api": "https://bfzyapi.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "量子",
-      "name": "量子 | 采集",
-      "type": 1,
-      "api": "https://cj.lziapi.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 0,
-      "changeable": 1
-    },
-    {
-      "key": "无尽",
-      "name": "无尽 | 采集",
-      "type": 1,
-      "api": "https://api.wujinapi.net/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 0,
       "changeable": 1
     },
     {
@@ -375,28 +369,19 @@
       "changeable": 1
     },
     {
-      "key": "巨量资源",
-      "name": "巨量 | 采集",
+      "key": "量子",
+      "name": "量子 | 采集",
+      "type": 1,
+      "api": "https://cj.lziapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 0,
+      "changeable": 1
+    },
+    {
+      "key": "母鸡资源",
+      "name": "母鸡 | 采集",
       "type": 1,
       "api": "https://mujiziyuan00.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "巨量资源",
-      "name": "巨量 | 采集",
-      "type": 1,
-      "api": "https://api.juliang.live/api/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "360",
-      "name": "360 | 采集",
-      "type": 1,
-      "api": "https://360zy.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1
@@ -411,10 +396,19 @@
       "changeable": 1
     },
     {
-      "key": "优质",
-      "name": "优质 | 采集",
+      "key": "360",
+      "name": "360 | 采集",
       "type": 1,
-      "api": "https://api.yyzy-tv.vip/inc/apijson.php",
+      "api": "https://360zy.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "巨量资源",
+      "name": "巨量 | 采集",
+      "type": 1,
+      "api": "https://api.juliang.live/api/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1
@@ -429,15 +423,13 @@
       "changeable": 1
     },
     {
-      "key": "魔都资源",
-      "name": "魔都 | 采集",
+      "key": "优质",
+      "name": "优质 | 采集",
       "type": 1,
-      "api": "https://www.mdzyapi.com/api.php/provide/vod/",
+      "api": "https://api.yyzy-tv.vip/inc/apijson.php",
       "searchable": 1,
       "quickSearch": 1,
-      "changeable": 1,
-      "playUrl": "https://www.modujiexi66.com/?url=",
-      "ext": "proxy"
+      "changeable": 1
     }
   ]
 }
