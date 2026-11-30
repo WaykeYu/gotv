@@ -1,16 +1,17 @@
 # -*- coding: utf-8 -*-
-# 仙腾影院 m.slwgb.com — OK影视 / TvBox Python 源
-# 优化版 v6:
-#   - 锚定 /upload/vod/ 图床特征提取片卡与封面（兼容新版 <img> 与旧版 data-original）
-#   - 采用括号计数解析 player_aaaa，修复 \/ 转义斜线与 CDN Referer 拦截导致无法播放的问题
-#   - 内置图床 Referer 防盗链代理开关 (USE_IMG_PROXY)
-#   - 有界 LRU+TTL 缓存，避免长期运行内存泄漏
+# 仙腾影院 m.slwgb.com — OK影视 / TvBox / Yumilo Python 源
+# 优化版 v7:
+#   - 修复 Yumilo Windows 端 "播放解析未返回有效视频流" 问题
+#   - 播放页去除过期缓存，自动解码 Base64/URL 加密的 m3u8 直链
+#   - 兼容播放器直链返回格式（parse=0 时精简 header 避免播放器拦截）
+#   - 锚定 /upload/vod/ 图床特征提取片卡与封面
 
 import sys
 sys.path.append('..')
 from base.spider import Spider
 import json
 import re
+import base64
 import html as html_mod
 import time
 from collections import OrderedDict
@@ -46,7 +47,6 @@ def bounded_cache(ttl=300, maxsize=128):
 class Spider(Spider):
 
     HOST = "https://m.slwgb.com"
-    # 若图床开启防盗链导致封面不显示，可将此项改为 True 启用本地代理转发
     USE_IMG_PROXY = False
 
     CATE = {
@@ -109,6 +109,7 @@ class Spider(Spider):
     ]
 
     UA = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
+    PC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
     # ── 片卡与图片正则 ──
     RE_VOD_IMG_URL = re.compile(
@@ -304,15 +305,30 @@ class Spider(Spider):
         except Exception:
             return {'list': []}
 
-    # ════════════ 播放解析 ════════════
+    # ════════════ 播放解析（不缓存播放页，支持多层解码与多UA回退） ════════════
 
-    @bounded_cache(ttl=300, maxsize=64)
-    def _get_play_html(self, vod_id, sid, nid):
-        url = "{0}/pianduo/{1}-{2}-{3}.html".format(self.HOST, vod_id, sid, nid)
-        return self._fetch_html(url)
+    def _get_play_html(self, play_page_url):
+        # 优先使用桌面端 UA 请求播放页，若失败或无 player_aaaa 再用移动端 UA 尝试
+        for ua in (self.PC_UA, self.UA):
+            headers = {
+                "User-Agent": ua,
+                "Referer": self.HOST + "/",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Cookie": "js_on=1",
+            }
+            try:
+                rsp = self.fetch(play_page_url, headers=headers, timeout=10)
+                if not getattr(rsp, 'encoding', None):
+                    rsp.encoding = 'utf-8'
+                text = rsp.text or ""
+                if "player_aaaa" in text or ".m3u8" in text or ".mp4" in text:
+                    return text
+            except Exception:
+                continue
+        return self._fetch_html(play_page_url)
 
     def _extract_balanced_json(self, html, var_name):
-        """通过大括号计数精确提取 JS 对象，避免多行脚本导致正则截断失败"""
+        """通过大括号计数精确提取 JS 对象"""
         m = re.search(r'\b' + re.escape(var_name) + r'\s*=\s*\{', html)
         if not m:
             return {}
@@ -363,6 +379,27 @@ class Spider(Spider):
                 return data
         return {}
 
+    def _decode_play_url(self, raw_url, encrypt, html):
+        url = str(raw_url).replace('\\/', '/').strip()
+        if encrypt == 1:
+            url = unquote(url)
+        elif encrypt == 2:
+            url = unquote(self._aes_decrypt(url, html))
+        elif encrypt == 3:
+            try:
+                url = unquote(base64.b64decode(url).decode('utf-8', errors='ignore'))
+            except Exception:
+                pass
+
+        # 若仍为 aHR0c 开头的 Base64 编码链接，自动二次解码
+        if url.startswith("aHR0c"):
+            try:
+                url = unquote(base64.b64decode(url).decode('utf-8', errors='ignore'))
+            except Exception:
+                pass
+
+        return url.replace('\\/', '/').strip()
+
     def _extract_media_url(self, html):
         m = re.search(
             r'(https?:(?:\\/|/){2}[^\s"\'<>]+?\.(?:m3u8|mp4|flv)(?:[^\s"\'<>]*))',
@@ -374,7 +411,6 @@ class Spider(Spider):
         return ""
 
     def playerContent(self, flag, id, vipFlags):
-        result = {"parse": 1, "url": "", "header": ""}
         try:
             parts = id.split("___")
             if len(parts) < 3:
@@ -383,50 +419,52 @@ class Spider(Spider):
             play_page_url = "{0}/pianduo/{1}-{2}-{3}.html".format(
                 self.HOST, vod_id, sid, nid)
 
-            html = self._get_play_html(vod_id, sid, nid)
+            html = self._get_play_html(play_page_url)
 
             # 1. 解析 player_aaaa
             player_json = self._extract_player_data(html)
             if player_json and player_json.get('url', ''):
-                real_url = str(player_json['url']).replace('\\/', '/').strip()
                 encrypt = int(player_json.get('encrypt', 0) or 0)
-                if encrypt == 1:
-                    real_url = unquote(real_url)
-                elif encrypt == 2:
-                    real_url = self._aes_decrypt(real_url, html)
+                real_url = self._decode_play_url(player_json['url'], encrypt, html)
 
-                real_url = real_url.replace('\\/', '/').strip()
-                if re.search(r'\.(?:m3u8|mp4|flv)(?:\?|$)', real_url, re.I):
+                if real_url.startswith('//'):
+                    real_url = 'https:' + real_url
+
+                # 直链直接播放（Yumilo Windows 端直接喂给 mpv/gpu-next 渲染）
+                if re.search(r'\.(?:m3u8|mp4|flv|ts)(?:\?|#|$)', real_url, re.I):
                     return {
                         "parse": 0,
                         "playUrl": "",
                         "url": real_url,
-                        "header": json.dumps({"User-Agent": self.UA})
+                        "header": json.dumps({"User-Agent": self.PC_UA})
                     }
-                return {
-                    "parse": 1,
-                    "url": real_url,
-                    "header": json.dumps(self._play_header())
-                }
+
+                # 若为第三方解析页面链接，交由播放器嗅探
+                if real_url.startswith('http'):
+                    return {
+                        "parse": 1,
+                        "url": real_url,
+                        "header": json.dumps({"User-Agent": self.PC_UA, "Referer": play_page_url})
+                    }
 
             # 2. 兜底提取页面内转义或未转义的媒体直链
             media_url = self._extract_media_url(html)
             if media_url:
                 return {
                     "parse": 0,
+                    "playUrl": "",
                     "url": media_url,
-                    "header": json.dumps({"User-Agent": self.UA})
+                    "header": json.dumps({"User-Agent": self.PC_UA})
                 }
 
             # 3. 最终回退嗅探播放页
-            result = {
+            return {
                 "parse": 1,
                 "url": play_page_url,
-                "header": json.dumps(self._play_header())
+                "header": json.dumps({"User-Agent": self.PC_UA, "Referer": self.HOST + "/"})
             }
         except Exception:
-            pass
-        return result
+            return {"parse": 1, "url": "", "header": ""}
 
     # ════════════ 网络请求 ════════════
 
@@ -718,7 +756,6 @@ class Spider(Spider):
             key_match = self.RE_AES_KEY.search(html)
             key = key_match.group(1) if key_match else "28fd7d0f7dac4156"
             from Crypto.Cipher import AES
-            import base64
             cipher = AES.new(key.encode(), AES.MODE_ECB)
             decrypted = cipher.decrypt(base64.b64decode(encrypted))
             pad = decrypted[-1]
