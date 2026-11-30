@@ -3,11 +3,10 @@
 目标站: 麦田影院 (www.mtyy5.cc)
 模板: MacCMS v10 影视聚合适配版
 站点类型: 影视聚合搜索 / 爬虫播放
-核心逻辑: 适配 /vodtype/、/voddetail/、/vodplay/ 路由，解析 player_aaaa 与 jmurl 直链
+核心逻辑: 适配 /vodtype/、/voddetail/、/vodplay/ 路由，通过 art.php 两步签名接口解析 jmurl 直链
 """
 import re
 import sys
-import time
 import json
 import base64
 import urllib.parse
@@ -51,20 +50,17 @@ class Spider(Spider):
             re.DOTALL
         )
 
-        # 第一步：扫描全页建立 {vid: 真实片名} 映射表（解决图片<a>和文字<a>分离的问题）
+        # 第一步：扫描全页建立 {vid: 真实片名} 映射表
         title_map = {}
         for vid, a_attrs, inner in block_pattern.findall(html):
-            # 1. 优先取 a 标签的 title 属性
             t_m = re.search(r'title\s*=\s*["\']([^"\']+)["\']', a_attrs)
             if t_m and t_m.group(1).strip():
                 title_map[vid] = t_m.group(1).strip()
                 continue
-            # 2. 取内部 img 的 alt 或标签的 title
             t_m = re.search(r'(?:alt|title)\s*=\s*["\']([^"\']+)["\']', inner)
             if t_m and t_m.group(1).strip():
                 title_map[vid] = t_m.group(1).strip()
                 continue
-            # 3. 取纯文字链接里的文本（排除状态标签干扰）
             clean_inner = re.sub(r'<span[^>]*>.*?</span>', '', inner, flags=re.DOTALL)
             txt = re.sub(r'<[^>]+>', '', clean_inner).strip()
             if txt and not txt.isdigit() and len(txt) < 50:
@@ -113,7 +109,7 @@ class Spider(Spider):
 
     def _get_play_data(self, html, vid):
         """
-        通用苹果CMS剧集提取（不依赖固定 class 名，直接匹配 /vodplay/{vid}-{sid}-{nid}.html）
+        通用苹果CMS剧集提取（直接匹配 /vodplay/{vid}-{sid}-{nid}.html）
         """
         ep_matches = re.findall(
             rf'<a[^>]+href="(/vodplay/{re.escape(str(vid))}-(\d+)-(\d+)\.html)"[^>]*>(.*?)</a>',
@@ -158,64 +154,60 @@ class Spider(Spider):
 
         return play_from, play_url
 
-    def _resolve_jmurl(self, raw_url, player_data, html, play_page_url):
-        """
-        根据 player_aaaa 与播放页 HTML 提取并请求真实 m3u8/jmurl 接口
-        """
-        if not raw_url:
-            return ""
-
-        if raw_url.startswith("http") and (".m3u8" in raw_url or ".mp4" in raw_url) and "getM3u8" not in raw_url:
-            return raw_url
-
+    def _http_get_json(self, url, referer):
+        """发送 AJAX GET 请求并解析 JSON"""
         req_headers = {
             'User-Agent': self.headers['User-Agent'],
             'Accept': 'application/json, text/javascript, */*; q=0.01',
             'X-Requested-With': 'XMLHttpRequest',
-            'Referer': play_page_url,
+            'Referer': referer,
         }
+        try:
+            resp = self.fetch(url, headers=req_headers)
+            if resp and resp.text:
+                return json.loads(resp.text.strip())
+        except Exception:
+            pass
 
-        candidate_apis = []
-        if raw_url.startswith("http"):
-            candidate_apis.append(raw_url)
-        else:
-            encoded_u = urllib.parse.quote(raw_url)
-            ts = int(time.time() * 1000)
+        try:
+            req = urllib.request.Request(url, headers=req_headers)
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                text = resp.read().decode('utf-8', errors='ignore').strip()
+                return json.loads(text)
+        except Exception:
+            return {}
 
-            js_urls = re.findall(r'<script[^>]+src="([^"]*player[^"]*\.js[^"]*)"', html)
-            for js_u in js_urls:
-                full_js_url = self._fix_url(js_u)
-                try:
-                    js_resp = self.fetch(full_js_url, headers=req_headers)
-                    if js_resp and js_resp.text:
-                        api_m = re.search(r'(https?://[^"\'\s]+(?:getM3u8|api|jx|parse)[^"\'\s]*)', js_resp.text)
-                        if api_m:
-                            base_api = api_m.group(1)
-                            sep = "&" if "?" in base_api else "?"
-                            candidate_apis.append(f"{base_api}{sep}url={encoded_u}&time={ts}")
-                except Exception:
-                    pass
+    def _resolve_jmurl(self, raw_url, play_page_url):
+        """
+        完美还原 art.php 的两步签名请求流程:
+        Step 1: GET /static/player/art.php?get_signed_url=1&url=<encoded_url> -> 获取 signed_url
+        Step 2: GET <signed_url> -> 获取 jmurl 真实播放地址
+        """
+        if not raw_url:
+            return ""
 
-            candidate_apis.extend([
-                f"https://play3.nbyjson.top:889/nby/m3u8/getM3u8?name=jx.91by.top&time={ts}&url={encoded_u}",
-                f"https://jx.91by.top/api.php?url={encoded_u}",
-            ])
+        # 若本身已是直链则直接返回
+        if raw_url.startswith("http") and (".m3u8" in raw_url or ".mp4" in raw_url) and "getM3u8" not in raw_url:
+            return raw_url
 
-        for api_url in candidate_apis:
-            try:
-                req = urllib.request.Request(api_url, headers=req_headers)
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    text = resp.read().decode('utf-8', errors='ignore').strip()
-                    if '"jmurl"' in text:
-                        data = json.loads(text)
-                        jmurl = data.get("jmurl", "").replace("\\/", "/")
-                        if jmurl.startswith("http"):
-                            return jmurl
-                    m = re.search(r'"(?:jmurl|url)"\s*:\s*"(http[^"]+)"', text)
-                    if m:
-                        return m.group(1).replace("\\/", "/")
-            except Exception:
-                continue
+        encoded_url = urllib.parse.quote(raw_url, safe='')
+        art_base = f"{self.site_url}/static/player/art.php"
+        art_referer = f"{art_base}?url={encoded_url}"
+
+        # Step 1: 请求 get_signed_url=1 获取带 signature 与 timestamp 的完整请求地址
+        sign_api = f"{art_base}?get_signed_url=1&url={encoded_url}"
+        sign_data = self._http_get_json(sign_api, art_referer)
+        signed_url = sign_data.get("signed_url", "")
+        if not signed_url:
+            return ""
+
+        signed_url = self._fix_url(signed_url.replace("\\/", "/"))
+
+        # Step 2: 请求 signed_url 获取最终的 jmurl
+        final_data = self._http_get_json(signed_url, art_referer)
+        jmurl = final_data.get("jmurl", "")
+        if jmurl:
+            return jmurl.replace("\\/", "/")
 
         return ""
 
@@ -438,14 +430,13 @@ class Spider(Spider):
                     elif encrypt == 2:
                         raw_url = urllib.parse.unquote(base64.b64decode(raw_url).decode('utf-8'))
 
-                    real_m3u8 = self._resolve_jmurl(raw_url, player_data, html, play_page_url)
+                    real_m3u8 = self._resolve_jmurl(raw_url, play_page_url)
                     if real_m3u8:
                         return {
                             "parse": 0,
                             "url": real_m3u8,
                             "header": {
-                                'User-Agent': self.headers['User-Agent'],
-                                'Referer': "https://jx.91by.top/"
+                                'User-Agent': self.headers['User-Agent']
                             }
                         }
 
@@ -457,18 +448,6 @@ class Spider(Spider):
                         }
                 except Exception:
                     pass
-
-            jm_m = re.search(r'"jmurl"\s*:\s*"(http[^"]+)"', html)
-            if jm_m:
-                jmurl = jm_m.group(1).replace("\\/", "/")
-                return {
-                    "parse": 0,
-                    "url": jmurl,
-                    "header": {
-                        'User-Agent': self.headers['User-Agent'],
-                        'Referer': "https://jx.91by.top/"
-                    }
-                }
 
         return {
             "parse": 1,
