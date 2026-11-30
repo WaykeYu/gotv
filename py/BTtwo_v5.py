@@ -1,8 +1,8 @@
 # coding=utf-8
 # !/usr/bin/python
 import sys
+import re
 import urllib.parse
-import base64
 
 sys.path.append('..')
 from base.spider import Spider
@@ -150,23 +150,54 @@ class Spider(Spider):
             return {'list': []}
 
     def playerContent(self, flag, id, vipFlags):
-        """播放链接 - 直接交由 TVBox 嗅探新版 /play/ 页面"""
+        """播放链接 - 直接提取 /m3u8/xxx.m3u8 播放流，失败时降级为网页嗅探"""
         if id.startswith('http'):
-            play_url = id
+            page_url = id
         elif id.startswith('/'):
-            play_url = self.host + id
+            page_url = self.host + id
         else:
-            play_url = f"{self.host}/play/{id}"
+            page_url = f"{self.host}/play/{id}"
 
-        self.log(f"嗅探播放页面: {play_url}")
+        play_headers = {
+            'User-Agent': self.headers['User-Agent'],
+            'Referer': page_url,
+            'Origin': self.host
+        }
+
+        try:
+            # 若传入的本身就是 m3u8 地址，直接返回直连播放
+            if '.m3u8' in page_url:
+                return {'parse': 0, 'playUrl': '', 'url': page_url, 'header': play_headers}
+
+            rsp = self.fetch(page_url, headers=self.headers)
+            if rsp and rsp.text:
+                # 匹配页面中的 /m3u8/AQAMAAAVeAGiKwXeiGsNuJaXMltja34oG4tn9WN8Aprn.m3u8 或完整 https m3u8 链接
+                m3u8_match = re.search(r'(?:https?:)?(?://[^"\'\s<>]+)?(/m3u8/[a-zA-Z0-9_-]+\.m3u8[^"\'\s<>]*)', rsp.text)
+                if m3u8_match:
+                    raw_m3u8 = m3u8_match.group(0).replace('\\/', '/')
+                    if raw_m3u8.startswith('//'):
+                        real_m3u8 = 'https:' + raw_m3u8
+                    elif raw_m3u8.startswith('/'):
+                        real_m3u8 = self.host + raw_m3u8
+                    else:
+                        real_m3u8 = raw_m3u8
+
+                    self.log(f"直接提取到 M3U8 流: {real_m3u8}")
+                    return {
+                        'parse': 0,
+                        'playUrl': '',
+                        'url': real_m3u8,
+                        'header': play_headers
+                    }
+        except Exception as e:
+            self.log(f"直接提取 M3U8 失败，转入嗅探模式: {e}")
+
+        self.log(f"使用网页嗅探播放: {page_url}")
         return {
             'parse': 1,
             'playUrl': '',
-            'url': play_url,
-            'header': {
-                'User-Agent': self.headers['User-Agent'],
-                'Referer': self.host + '/'
-            }
+            'url': page_url,
+            'header': play_headers
         }
 
     # ========== 辅助方法 ==========
@@ -312,25 +343,10 @@ class Spider(Spider):
             return None
 
     def _clean_image_url(self, p):
-        """还原百度图床代理并补全协议头"""
+        """保留百度图床代理并补全协议头（兼容 bttwo.staticimgjs.org 与 tmdb 代理图片）"""
         p = p.strip()
         if not p or p.endswith('blank.gif') or p.startswith('data:image/') or 'base64' in p:
             return ''
-
-        # 处理 https://gimg0.baidu.com/...&src=image.tmdb.org/t/p/w500/xxx.jpg
-        if 'gimg0.baidu.com' in p and 'src=' in p:
-            try:
-                parsed = urllib.parse.urlparse(p)
-                qs = urllib.parse.parse_qs(parsed.query)
-                real_src = qs.get('src', [''])[0]
-                if real_src:
-                    if real_src.startswith('//'):
-                        return 'https:' + real_src
-                    if not real_src.startswith('http'):
-                        return 'https://' + real_src
-                    return real_src
-            except Exception:
-                pass
 
         if p.startswith('//'):
             return 'https:' + p
@@ -385,7 +401,6 @@ class Spider(Spider):
             return None
         try:
             title = self._extract_first_text(doc, ['//h1/text()', '//h2/text()', '//title/text()'])
-            # 清理网页标题后缀（如 " - 两个BT"）
             if ' - ' in title:
                 title = title.split(' - ')[0].strip()
 
@@ -449,7 +464,6 @@ class Spider(Spider):
             episodes = []
             seen_urls = set()
 
-            # 查找剧集切换链接（例如 /play/ch4v65fku?ep=2 或 /play/ch4v65fku-1-2）
             selectors = [
                 f'//a[contains(@href,"/play/{vid}") and not(@href="/play/{vid}")]',
                 '//div[contains(@class,"episode") or contains(@class,"playlist")]//a[contains(@href,"/play/")]',
@@ -468,7 +482,6 @@ class Spider(Spider):
                     if episodes:
                         break
 
-            # 若为单部电影或未检测到多集按钮，直接将当前 /play/{vid} 页面作为播放地址交由 TVBox 嗅探
             if not episodes:
                 episodes.append(f"立即播放$/play/{vid}")
 
