@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 # 仙腾影院 m.slwgb.com — OK影视 / TvBox / Yumilo Python 源
-# 优化版 v8:
-#   - 兼容多种剧集播放路径 (/pianduo/、/play/、/vodplay/ 等)，避免 404 导致无视频流
-#   - 播放页请求使用对应详情页作为 Referer，绕过防盗链检查
-#   - 适配 Yumilo Windows 1.0.9 直链返回格式
-#   - 内置诊断日志记录（若播放页抓包异常，可在详情页简介首行查看实际返回状态）
+# 优化版 v9:
+#   - 还原纯净 3 段式剧集参数 (vod_id___sid___nid)，避免路径斜线被播放器转义破坏
+#   - 自动兼容 m.slwgb.com 与 www.slwgb.com 以及 /pianduo/、/play/ 路径
+#   - 强制处理重定向并提取 player_aaaa 直链 (parse=0)，绕过外部解析接口
 
 import sys
 sys.path.append('..')
@@ -46,6 +45,7 @@ def bounded_cache(ttl=300, maxsize=128):
 class Spider(Spider):
 
     HOST = "https://m.slwgb.com"
+    PC_HOST = "https://www.slwgb.com"
     USE_IMG_PROXY = False
 
     CATE = {
@@ -142,15 +142,15 @@ class Spider(Spider):
     RE_OG_IMAGE = re.compile(r'<meta[^>]*og:image[^>]*content=["\']([^"\']+)["\']', re.I)
     RE_TITLE_TAG = re.compile(r'<title>([^<]*)</title>')
 
-    # ── 播放列表正则（支持多种播放路径前缀） ──
+    # ── 播放列表正则 ──
     RE_PLAY_TAB = re.compile(r'href=["\']#playlist(\d+)["\'][^>]*>\s*([^<]*)\s*</a>', re.S)
     RE_PLAY_EP = re.compile(
-        r'href=["\'](/(?:pianduo|play|vodplay|bofang|video)/(\d+)-(\d+)-(\d+)\.html)["\'][^>]*>\s*([^<]*)\s*</a>',
+        r'href=["\']/(?:pianduo|play|vodplay|bofang|video)/(\d+)-(\d+)-(\d+)\.html["\'][^>]*>\s*([^<]*)\s*</a>',
         re.S | re.I
     )
     RE_PLAY_LIST = re.compile(r'<div[^>]*id=["\']playlist(\d+)["\'][^>]*>(.*?)</div>', re.S)
     RE_PLAY_ITEM = re.compile(
-        r'<a[^>]*href=["\'](/(?:pianduo|play|vodplay|bofang|video)/(\d+)-(\d+)-(\d+)\.html)["\'][^>]*>([^<]*)</a>',
+        r'<a[^>]*href=["\']/(?:pianduo|play|vodplay|bofang|video)/(\d+)-(\d+)-(\d+)\.html["\'][^>]*>([^<]*)</a>',
         re.S | re.I
     )
 
@@ -254,7 +254,7 @@ class Spider(Spider):
                 "vod_remarks": "", "vod_actor": "", "vod_director": "",
                 "vod_content": str(e)[:200],
                 "vod_play_from": "默认线路",
-                "vod_play_url": "播放$" + vod_id + "___0___0"
+                "vod_play_url": "播放$" + vod_id + "___1___1"
             }]}
 
     def _detail_inner(self, array):
@@ -315,31 +315,51 @@ class Spider(Spider):
         except Exception:
             return {'list': []}
 
-    # ════════════ 播放解析（适配 Yumilo Windows 1.0.9） ════════════
+    # ════════════ 播放解析（多域名与重定向兼容） ════════════
 
-    def _get_play_html(self, play_page_url, detail_url):
-        last_status = "empty"
-        for ua in (self.UA, self.PC_UA):
+    def _fetch_with_redirect(self, url, headers):
+        """强制跟踪 301/302 重定向，防止沙盒 fetch 不自动跳转"""
+        current_url = url
+        for _ in range(4):
+            rsp = self.fetch(current_url, headers=headers, timeout=10, allow_redirects=True)
+            status = getattr(rsp, 'status_code', 200)
+            if status in (301, 302, 303, 307, 308):
+                loc = rsp.headers.get('Location') or rsp.headers.get('location')
+                if loc:
+                    current_url = self._fix_url(loc)
+                    continue
+            if not getattr(rsp, 'encoding', None):
+                rsp.encoding = 'utf-8'
+            return rsp.text or "", status, current_url
+        return "", 0, current_url
+
+    def _get_play_html(self, vod_id, sid, nid):
+        candidates = [
+            ("{0}/pianduo/{1}-{2}-{3}.html".format(self.HOST, vod_id, sid, nid), self.UA, self.HOST),
+            ("{0}/pianduo/{1}-{2}-{3}.html".format(self.PC_HOST, vod_id, sid, nid), self.PC_UA, self.PC_HOST),
+            ("{0}/play/{1}-{2}-{3}.html".format(self.HOST, vod_id, sid, nid), self.UA, self.HOST),
+        ]
+        last_status = "no_response"
+        for play_url, ua, host_base in candidates:
             headers = {
                 "User-Agent": ua,
-                "Referer": detail_url,
+                "Referer": "{0}/pian/{1}.html".format(host_base, vod_id),
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                 "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
                 "Cookie": "js_on=1",
             }
             try:
-                rsp = self.fetch(play_page_url, headers=headers, timeout=10)
-                if not getattr(rsp, 'encoding', None):
-                    rsp.encoding = 'utf-8'
-                text = rsp.text or ""
+                text, status, final_url = self._fetch_with_redirect(play_url, headers)
                 if "player_aaaa" in text or ".m3u8" in text or ".mp4" in text:
                     return text
                 snippet = re.sub(r'\s+', ' ', self.REM_TAG.sub('', text))[:80]
-                last_status = "len={0}, snippet={1}".format(len(text), snippet)
+                last_status = "st={0}, u={1}, len={2}, txt={3}".format(
+                    status, final_url, len(text), snippet)
             except Exception as e:
                 last_status = str(e)[:80]
                 continue
-        self._last_debug = "url={0} | {1}".format(play_page_url, last_status)
+
+        self._last_debug = last_status
         return ""
 
     def _extract_balanced_json(self, html, var_name):
@@ -433,15 +453,7 @@ class Spider(Spider):
                 return {"parse": 0, "playUrl": "", "url": id}
 
             vod_id, sid, nid = parts[0], parts[1], parts[2]
-            # 兼容新旧参数格式：若第4段带有真实 href 路径则优先使用
-            if len(parts) >= 4 and parts[3].startswith("/"):
-                play_page_url = self.HOST + parts[3]
-            else:
-                play_page_url = "{0}/pianduo/{1}-{2}-{3}.html".format(
-                    self.HOST, vod_id, sid, nid)
-
-            detail_url = "{0}/pian/{1}.html".format(self.HOST, vod_id)
-            html = self._get_play_html(play_page_url, detail_url)
+            html = self._get_play_html(vod_id, sid, nid)
 
             # 1. 解析 player_aaaa
             player_json = self._extract_player_data(html)
@@ -451,7 +463,6 @@ class Spider(Spider):
                 if real_url.startswith('//'):
                     real_url = 'https:' + real_url
 
-                # 直链（m3u8/mp4）：不附带自定义 header，确保 Yumilo mpv 内核直接拉流播放
                 if re.search(r'\.(?:m3u8|mp4|flv|ts)(?:\?|#|$)', real_url, re.I):
                     return {
                         "parse": 0,
@@ -461,12 +472,12 @@ class Spider(Spider):
 
                 if real_url.startswith('http'):
                     return {
-                        "parse": 1,
-                        "url": real_url,
-                        "header": json.dumps({"User-Agent": self.PC_UA, "Referer": play_page_url})
+                        "parse": 0,
+                        "playUrl": "",
+                        "url": real_url
                     }
 
-            # 2. 兜底提取页面内转义或未转义的媒体直链
+            # 2. 兜底提取页面内媒体直链
             media_url = self._extract_media_url(html)
             if media_url:
                 return {
@@ -475,15 +486,11 @@ class Spider(Spider):
                     "url": media_url
                 }
 
-            # 3. 最终回退嗅探播放页
-            return {
-                "parse": 1,
-                "url": play_page_url,
-                "header": json.dumps({"User-Agent": self.PC_UA, "Referer": detail_url})
-            }
+            # 3. 避免触发外部解析接口报错，直接返回空并记录诊断信息
+            return {"parse": 0, "playUrl": "", "url": ""}
         except Exception as e:
             self._last_debug = "playerContent err: " + str(e)[:100]
-            return {"parse": 1, "url": "", "header": ""}
+            return {"parse": 0, "playUrl": "", "url": ""}
 
     # ════════════ 网络请求 ════════════
 
@@ -688,7 +695,7 @@ class Spider(Spider):
             return self._format_pic(m.group(1))
         return ""
 
-    # ════════════ 播放列表解析（保留完整 href 路径） ════════════
+    # ════════════ 播放列表解析（纯净 3 段式参数） ════════════
 
     def _parse_play_list(self, html, vod_id):
         tab_matches = self.RE_PLAY_TAB.findall(html)
@@ -698,12 +705,12 @@ class Spider(Spider):
             return self._parse_play_list_alternative(html, vod_id)
 
         seen_ep = {}
-        for href, vodid, sid, nid, raw_name in ep_matches:
+        for vodid, sid, nid, raw_name in ep_matches:
             key = (vodid, sid, nid)
             ep_name = html_mod.unescape(raw_name).strip()
             if not ep_name:
                 ep_name = "第" + str(int(nid)).zfill(2) + "集"
-            seen_ep[key] = (href, vodid, sid, nid, ep_name)
+            seen_ep[key] = (vodid, sid, nid, ep_name)
         ep_list = list(seen_ep.values())
 
         if tab_matches and ep_list:
@@ -717,8 +724,8 @@ class Spider(Spider):
                 if sid_expected < 0:
                     sid_expected = int(tab_id)
                 items = [
-                    "{0}${1}___{2}___{3}___{4}".format(ep_name, vodid, sid, nid, href)
-                    for href, vodid, sid, nid, ep_name in ep_list
+                    "{0}${1}___{2}___{3}".format(ep_name, vodid, sid, nid)
+                    for vodid, sid, nid, ep_name in ep_list
                     if int(sid) == sid_expected
                 ]
                 if items:
@@ -730,13 +737,13 @@ class Spider(Spider):
 
         if ep_list:
             items = [
-                "{0}${1}___{2}___{3}___{4}".format(ep_name, vodid, sid, nid, href)
-                for href, vodid, sid, nid, ep_name in ep_list
+                "{0}${1}___{2}___{3}".format(ep_name, vodid, sid, nid)
+                for vodid, sid, nid, ep_name in ep_list
             ]
             if items:
                 return "默认线路", "#".join(items)
 
-        return "默认线路", "播放$" + vod_id + "___0___0"
+        return "默认线路", "播放$" + vod_id + "___1___1"
 
     def _parse_play_list_alternative(self, html, vod_id):
         play_from_list = []
@@ -753,11 +760,11 @@ class Spider(Spider):
 
             items = []
             for item in self.RE_PLAY_ITEM.finditer(content):
-                href, vodid, sid, nid, ep_name = item.groups()
+                vodid, sid, nid, ep_name = item.groups()
                 ep_name = html_mod.unescape(ep_name.strip())
                 if not ep_name:
                     ep_name = "第" + str(int(nid)).zfill(2) + "集"
-                items.append("{0}${1}___{2}___{3}___{4}".format(ep_name, vodid, sid, nid, href))
+                items.append("{0}${1}___{2}___{3}".format(ep_name, vodid, sid, nid))
 
             if items:
                 play_from_list.append(tab_name)
@@ -766,7 +773,7 @@ class Spider(Spider):
         if play_from_list:
             return "$$$".join(play_from_list), "$$$".join(play_url_list)
 
-        return "默认线路", "播放$" + vod_id + "___0___0"
+        return "默认线路", "播放$" + vod_id + "___1___1"
 
     # ════════════ AES 解密与代理 ════════════
 
