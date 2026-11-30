@@ -14,7 +14,6 @@ class Spider(Spider):
         return "两个BT"
 
     def init(self, extend=""):
-        # 支持通过 extend 传入最新主站域名，避免网站换域名时需改代码
         self.host = extend.rstrip('/') if extend and extend.startswith('http') else "https://www.bttwoo.com"
         self.headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -107,7 +106,7 @@ class Spider(Spider):
             return {'list': []}
 
     def searchContent(self, key, quick, pg="1"):
-        """搜索功能 - 适配新版卡片结构"""
+        """搜索功能"""
         try:
             search_url = f"{self.host}/xssssearch?q={urllib.parse.quote(key)}"
             if pg and str(pg) != "1":
@@ -121,10 +120,10 @@ class Spider(Spider):
             doc = self.html(rsp.text)
             raw_videos = self._get_videos(doc)
 
-            videos = []
-            for video in raw_videos:
-                if self._is_relevant_search_result(video['vod_name'], key):
-                    videos.append(video)
+            videos = [
+                v for v in raw_videos
+                if self._is_relevant_search_result(v['vod_name'], key)
+            ]
 
             self.log(f"最终搜索结果: {len(videos)} 个视频")
             return {'list': videos}
@@ -133,7 +132,7 @@ class Spider(Spider):
             return {'list': []}
 
     def detailContent(self, ids):
-        """详情页面 - 路径同步更新为 /play/{vid}"""
+        """详情页面 - 适配 https://www.bttwoo.com/play/{vid}"""
         if not ids:
             return {'list': []}
         try:
@@ -151,21 +150,24 @@ class Spider(Spider):
             return {'list': []}
 
     def playerContent(self, flag, id, vipFlags):
-        """播放链接"""
+        """播放链接 - 直接交由 TVBox 嗅探新版 /play/ 页面"""
         if id.startswith('http'):
             play_url = id
         elif id.startswith('/'):
             play_url = self.host + id
         else:
-            play_url = f"{self.host}/v_play/{id}.html"
+            play_url = f"{self.host}/play/{id}"
 
-        try:
-            decoded_id = base64.b64decode(id).decode('utf-8')
-            self.log(f"解码播放ID: {decoded_id} -> {play_url}")
-        except Exception:
-            self.log(f"播放链接: {play_url}")
-
-        return {'parse': 1, 'playUrl': '', 'url': play_url}
+        self.log(f"嗅探播放页面: {play_url}")
+        return {
+            'parse': 1,
+            'playUrl': '',
+            'url': play_url,
+            'header': {
+                'User-Agent': self.headers['User-Agent'],
+                'Referer': self.host + '/'
+            }
+        }
 
     # ========== 辅助方法 ==========
 
@@ -217,13 +219,12 @@ class Spider(Spider):
         return url
 
     def _get_videos(self, doc, limit=None):
-        """精准定位新版 Tailwind CSS 片卡（以 object-cover 封面图 + /play/ 链接为锚点）"""
+        """精准定位新版 Tailwind CSS 片卡"""
         if doc is None:
             return []
         videos = []
         seen_ids = set()
 
-        # 优先匹配最贴近封面链接的独立卡片父节点，避免误抓整个外层 grid 容器
         selectors = [
             '//a[contains(@href,"/play/") and .//img[contains(@class,"object-cover")]]/..',
             '//a[contains(@href,"/play/") and .//img]/..',
@@ -248,7 +249,7 @@ class Spider(Spider):
         return videos
 
     def _extract_video_info(self, element):
-        """提取单条片卡信息（兼容 alt 标题、h3 标题与百度图床代理）"""
+        """提取单条片卡信息"""
         try:
             links = element.xpath('.//a[contains(@href,"/play/") or contains(@href,"/movie/")]/@href')
             if not links:
@@ -261,7 +262,6 @@ class Spider(Spider):
             if not vod_id:
                 return None
 
-            # 优先提取 h3 标题，若结构分离则直接从封面 img 的 alt 属性获取片名
             title = self._extract_first_text(element, [
                 './/h3/text()',
                 './/h3/a/text()',
@@ -273,7 +273,6 @@ class Spider(Spider):
             if not title:
                 return None
 
-            # 提取封面图（兼容百度图床代理链接与懒加载）
             pic = self._extract_valid_image(element, [
                 './/img[contains(@class,"object-cover")]/@data-original',
                 './/img[contains(@class,"object-cover")]/@data-src',
@@ -283,7 +282,6 @@ class Spider(Spider):
                 './/img/@src'
             ])
 
-            # 提取新版绿色评分或旧版备注
             rating = self._extract_first_text(element, [
                 './/span[contains(@class,"text-green-500")]/text()'
             ])
@@ -298,7 +296,6 @@ class Spider(Spider):
                     './/span[contains(text(),"HD")]/text()'
                 ])
 
-            # 提取年份
             year = self._extract_first_text(element, [
                 './/div[contains(@class,"items-center")]/span[contains(@class,"text-gray-400")]/text()'
             ])
@@ -314,19 +311,42 @@ class Spider(Spider):
             self.log(f"提取视频信息出错: {e}")
             return None
 
+    def _clean_image_url(self, p):
+        """还原百度图床代理并补全协议头"""
+        p = p.strip()
+        if not p or p.endswith('blank.gif') or p.startswith('data:image/') or 'base64' in p:
+            return ''
+
+        # 处理 https://gimg0.baidu.com/...&src=image.tmdb.org/t/p/w500/xxx.jpg
+        if 'gimg0.baidu.com' in p and 'src=' in p:
+            try:
+                parsed = urllib.parse.urlparse(p)
+                qs = urllib.parse.parse_qs(parsed.query)
+                real_src = qs.get('src', [''])[0]
+                if real_src:
+                    if real_src.startswith('//'):
+                        return 'https:' + real_src
+                    if not real_src.startswith('http'):
+                        return 'https://' + real_src
+                    return real_src
+            except Exception:
+                pass
+
+        if p.startswith('//'):
+            return 'https:' + p
+        if p.startswith('/'):
+            return self.host + p
+        if p.startswith('http'):
+            return p
+        return ''
+
     def _extract_valid_image(self, node, selectors):
-        """统一提取并格式化图片URL（过滤懒加载占位符）"""
+        """统一提取并格式化图片URL"""
         for selector in selectors:
-            for p in node.xpath(selector):
-                p = p.strip()
-                if (p and not p.endswith('blank.gif') and
-                        not p.startswith('data:image/') and 'base64' not in p):
-                    if p.startswith('//'):
-                        return 'https:' + p
-                    if p.startswith('/'):
-                        return self.host + p
-                    if p.startswith('http'):
-                        return p
+            for raw_url in node.xpath(selector):
+                cleaned = self._clean_image_url(raw_url)
+                if cleaned:
+                    return cleaned
         return ''
 
     def _extract_first_text(self, node, selectors, min_len=1):
@@ -360,26 +380,26 @@ class Spider(Spider):
         return False
 
     def _get_detail(self, doc, vod_id):
-        """获取详情页信息"""
+        """获取详情页信息（适配 /play/{vid}）"""
         if doc is None:
             return None
         try:
             title = self._extract_first_text(doc, ['//h1/text()', '//h2/text()', '//title/text()'])
+            # 清理网页标题后缀（如 " - 两个BT"）
+            if ' - ' in title:
+                title = title.split(' - ')[0].strip()
 
             pic = self._extract_valid_image(doc, [
                 '//img[contains(@class,"object-cover")]/@data-original',
                 '//img[contains(@class,"object-cover")]/@src',
-                '//div[contains(@class,"dyimg")]//img/@src',
-                '//img[contains(@class,"poster")]/@src',
                 '//div[contains(@class,"poster")]//img/@src'
             ])
 
             desc = ''
             for selector in [
-                '//div[contains(@class,"yp_context")]//text()',
+                '//p[contains(@class,"text-gray-400")]//text()',
                 '//div[contains(@class,"intro")]//text()',
-                '//div[contains(@class,"description")]//text()',
-                '//p[contains(@class,"text-gray-400")]//text()'
+                '//div[contains(@class,"description")]//text()'
             ]:
                 parts = [d.strip() for d in doc.xpath(selector) if d and d.strip()]
                 if parts:
@@ -388,7 +408,7 @@ class Spider(Spider):
 
             actor = self._extract_meta_field(doc, '主演')
             director = self._extract_meta_field(doc, '导演')
-            play_sources = self._parse_play_sources(doc)
+            play_sources = self._parse_play_sources(doc, vod_id)
 
             return {
                 'vod_id': vod_id,
@@ -423,13 +443,16 @@ class Spider(Spider):
                 return joined.replace(f'{field_name}：', '').replace(f'{field_name}:', '').replace(field_name, '').strip()
         return ''
 
-    def _parse_play_sources(self, doc):
-        """解析播放源"""
+    def _parse_play_sources(self, doc, vod_id):
+        """解析新版 /play/{vid} 页面的剧集与播放链接"""
         try:
             episodes = []
             seen_urls = set()
+
+            # 查找剧集切换链接（例如 /play/ch4v65fku?ep=2 或 /play/ch4v65fku-1-2）
             selectors = [
-                '//div[contains(@class,"paly_list_btn")]//a[contains(@href,"/v_play/")]',
+                f'//a[contains(@href,"/play/{vid}") and not(@href="/play/{vid}")]',
+                '//div[contains(@class,"episode") or contains(@class,"playlist")]//a[contains(@href,"/play/")]',
                 '//a[contains(@href,"/v_play/")]'
             ]
 
@@ -439,18 +462,17 @@ class Spider(Spider):
                     for ep in elements:
                         ep_title = ''.join(ep.xpath('.//text()')).strip()
                         ep_url = ep.xpath('./@href')[0] if ep.xpath('./@href') else ''
-
                         if ep_title and ep_url and ep_url not in seen_urls:
-                            play_id = self.regStr(r'/v_play/([^.]+)\.html', ep_url)
-                            if play_id:
-                                episodes.append(f"{ep_title}${play_id}")
-                                seen_urls.add(ep_url)
+                            episodes.append(f"{ep_title}${ep_url}")
+                            seen_urls.add(ep_url)
                     if episodes:
                         break
 
-            if episodes:
-                return [{'name': '默认播放', 'episodes': '#'.join(episodes)}]
-            return []
+            # 若为单部电影或未检测到多集按钮，直接将当前 /play/{vid} 页面作为播放地址交由 TVBox 嗅探
+            if not episodes:
+                episodes.append(f"立即播放$/play/{vid}")
+
+            return [{'name': '两个BT在线', 'episodes': '#'.join(episodes)}]
         except Exception as e:
             self.log(f"解析播放源出错: {e}")
-            return []
+            return [{'name': '两个BT在线', 'episodes': f"立即播放$/play/{vod_id}"}]
