@@ -17,8 +17,9 @@ class Spider(Spider):
     def init(self, extend=""):
         self.host = "https://www.wangfei.tv"
         self.headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Referer": self.host + "/"
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+            "Referer": self.host + "/",
+            "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7"
         }
 
     def isVideoFormat(self, url):
@@ -29,7 +30,6 @@ class Spider(Spider):
 
     def homeContent(self, filter):
         result = {}
-        # 預設分類 (可依網站實際導航欄 ID 調整)
         classes = [
             {"type_name": "電影", "type_id": "1"},
             {"type_name": "連續劇", "type_id": "2"},
@@ -39,12 +39,11 @@ class Spider(Spider):
         ]
         result['class'] = classes
 
-        # 動態獲取首頁分類與推薦影片
         try:
             rsp = self.fetch(self.host, headers=self.headers)
             soup = BeautifulSoup(rsp.text, 'html.parser')
-            
-            # 嘗試從導航列自動抓取真實分類 ID (/vodtype/ID.html)
+
+            # 自動抓取導航列真實分類 ID
             nav_links = soup.select('a[href*="/vodtype/"]')
             if nav_links:
                 seen_ids = set()
@@ -61,12 +60,11 @@ class Spider(Spider):
                 if dynamic_classes:
                     result['class'] = dynamic_classes
 
-            # 解析首頁推薦影片列表
             result['list'] = self._parse_vod_list(soup)
-        except Exception as e:
+        except Exception:
             result['list'] = []
 
-        # 篩選條件設定 (對應 /vodshow/{id}-{area}-{by}-{class}-{lang}-{letter}---{pg}---{year}.html)
+        # 篩選條件設定 (依 /vodshow/id/ 規則)
         filters = {}
         filter_config = [
             {
@@ -108,8 +106,7 @@ class Spider(Spider):
                     {"n": "2024", "v": "2024"},
                     {"n": "2023", "v": "2023"},
                     {"n": "2022", "v": "2022"},
-                    {"n": "2021", "v": "2021"},
-                    {"n": "2020", "v": "2020"}
+                    {"n": "2021", "v": "2021"}
                 ]
             },
             {
@@ -133,21 +130,19 @@ class Spider(Spider):
 
     def categoryContent(self, tid, pg, filter, extend):
         result = {}
-        # 判斷是否有篩選條件
         area = urllib.parse.quote(extend.get('area', ''))
         by = extend.get('by', '')
         vod_class = urllib.parse.quote(extend.get('class', ''))
         year = extend.get('year', '')
 
         if not any([area, by, vod_class, year]):
-            # 無篩選條件時，使用條件 1 的分類網址結構: https://www.wangfei.tv/vodtype/
+            # 條件 1: 分類網址 https://www.wangfei.tv/vodtype/
             if str(pg) == '1':
                 url = f"{self.host}/vodtype/{tid}.html"
             else:
                 url = f"{self.host}/vodtype/{tid}-{pg}.html"
         else:
-            # 有篩選條件時，使用條件 2 的篩選網址結構: https://www.wangfei.tv/vodshow/id/
-            # 標準 MacCMS vodshow 路由格式: /vodshow/{id}-{area}-{by}-{class}-{lang}-{letter}---{pg}---{year}.html
+            # 條件 2: 篩選網址 https://www.wangfei.tv/vodshow/id/
             url = f"{self.host}/vodshow/{tid}-{area}-{by}-{vod_class}-----{pg}---{year}.html"
 
         rsp = self.fetch(url, headers=self.headers)
@@ -180,42 +175,35 @@ class Spider(Spider):
             "vod_content": ""
         }
 
-        # 解析標題與海報
-        title_el = soup.select_one('h1, .module-info-heading h1, .stui-content__detail .title')
+        title_el = soup.select_one('h1, .module-info-heading h1, .stui-content__detail .title, .vod-title')
         if title_el:
             vod['vod_name'] = title_el.get_text(strip=True)
 
-        pic_el = soup.select_one('.module-item-pic img, .stui-content__thumb img, .lazyload')
+        pic_el = soup.select_one('.module-item-pic img, .stui-content__thumb img, img[src*="/upload/vod/"], img[data-original*="/upload/vod/"], img[data-src*="/upload/vod/"]')
         if pic_el:
-            vod['vod_pic'] = self._fix_url(pic_el.get('data-original') or pic_el.get('data-src') or pic_el.get('src', ''))
+            vod['vod_pic'] = self._extract_img_url(pic_el)
 
-        # 解析簡介
-        desc_el = soup.select_one('.module-info-introduction-content, .stui-content__desc, .detail-content')
+        desc_el = soup.select_one('.module-info-introduction-content, .stui-content__desc, .detail-content, .vod-content')
         if desc_el:
             vod['vod_content'] = desc_el.get_text(strip=True)
 
-        # 解析播放線路與劇集列表 (相容常見 MacCMS 模板結構)
         play_from = []
         play_url = []
 
-        # 尋找線路名稱標籤
-        tabs = soup.select('.module-tab-item, .nav-tabs li a, .play-tab a')
+        tabs = soup.select('.module-tab-item, .nav-tabs li a, .play-tab a, .tab-item')
         for tab in tabs:
             name = tab.get('data-dropdown-value') or tab.get_text(strip=True)
-            # 過濾掉數字角標
             name = re.sub(r'\d+$', '', name).strip()
             if name:
                 play_from.append(name)
 
-        # 尋找對應的劇集容器
-        playlists = soup.select('.module-play-list-content, .stui-content__playlist, .play-list')
+        playlists = soup.select('.module-play-list-content, .stui-content__playlist, .play-list, .playlist')
         for idx, plist in enumerate(playlists):
             episodes = []
-            for a in plist.select('a[href*="/vodplay/"]'):
+            for a in plist.select('a[href*="/vodplay/"], a[href*="/play/"]'):
                 ep_name = a.get_text(strip=True)
                 ep_href = a.get('href', '')
-                # 提取播放參數，例如 /vodplay/12345-1-1.html -> 12345-1-1
-                match = re.search(r'/vodplay/([^.]+)', ep_href)
+                match = re.search(r'/(?:vodplay|play)/([^.]+)', ep_href)
                 ep_id = match.group(1) if match else ep_href
                 episodes.append(f"{ep_name}${ep_id}")
             if episodes:
@@ -230,7 +218,6 @@ class Spider(Spider):
 
     def searchContent(self, key, quick, pg="1"):
         encoded_key = urllib.parse.quote(key)
-        # 標準 MacCMS 搜尋路徑
         url = f"{self.host}/vodsearch/{encoded_key}----------{pg}---.html"
         rsp = self.fetch(url, headers=self.headers)
         soup = BeautifulSoup(rsp.text, 'html.parser')
@@ -242,16 +229,14 @@ class Spider(Spider):
         rsp = self.fetch(url, headers=self.headers)
         html = rsp.text
 
-        # 提取 MacCMS 播放器配置變數 player_aaaa
         match = re.search(r'var\s+player_aaaa\s*=\s*(\{.*?\});', html, re.S)
         play_url = ""
-        parse = 1  # 預設需要嗅探
+        parse = 1
 
         if match:
             try:
                 player_data = json.loads(match.group(1))
                 raw_url = player_data.get('url', '')
-                # 若經過 URL 編碼或 Base64 編碼則進行解碼
                 if player_data.get('encrypt') == 1:
                     raw_url = urllib.parse.unquote(raw_url)
                 elif player_data.get('encrypt') == 2:
@@ -259,13 +244,11 @@ class Spider(Spider):
                     raw_url = urllib.parse.unquote(base64.b64decode(raw_url).decode('utf-8'))
 
                 play_url = raw_url
-                # 若直接拿到 m3u8 或 mp4 連結，則關閉嗅探直接播放
                 if any(ext in play_url.lower() for ext in ['.m3u8', '.mp4']):
                     parse = 0
             except Exception:
                 pass
 
-        # 若未提取到直接播放地址，回傳播放頁交由 TVBox 內建瀏覽器嗅探
         if not play_url:
             play_url = url
             parse = 1
@@ -280,55 +263,120 @@ class Spider(Spider):
     def localProxy(self, param):
         pass
 
-    # ================= 輔助方法 =================
+    # ================= 核心解析與圖片提取 =================
 
     def _parse_vod_list(self, soup):
         videos = []
         seen_ids = set()
-        # 尋找所有指向詳情頁的連結 (/voddetail/ID.html)
-        for a in soup.select('a[href*="/voddetail/"]'):
+
+        # 策略 A: 優先從常見卡片容器開始找 (同時包含連結與圖片)
+        cards = soup.select('.module-item, .stui-vodlist__box, .vodlist_item, .myui-vodlist__box, li, .item, .card')
+        for card in cards:
+            a = card.select_one('a[href*="/voddetail/"], a[href*="/detail/"], a[href*="/vodplay/"]')
+            if not a:
+                continue
             href = a.get('href', '')
-            match = re.search(r'/voddetail/(\d+)', href)
+            match = re.search(r'/(?:voddetail|detail|vodplay)/(\d+)', href)
             if not match:
                 continue
             vid = match.group(1)
             if vid in seen_ids:
                 continue
 
-            # 嘗試尋找圖片與標題
-            img = a.select_one('img')
-            title = a.get('title') or (img.get('alt') if img else '') or a.get_text(strip=True)
+            # 提取圖片 (支援所有懶加載屬性與 background-image)
+            pic = self._find_card_pic(card, a)
+            if not pic:
+                # 若該容器連圖片都沒有，多半是純文字導航或排行榜文字鏈，跳過避免誤抓
+                continue
+
+            # 提取標題
+            title = (
+                a.get('title')
+                or (card.select_one('img').get('alt') if card.select_one('img') else '')
+                or (card.select_one('.title, .name, h3, h4, .module-poster-item-title').get_text(strip=True)
+                    if card.select_one('.title, .name, h3, h4, .module-poster-item-title') else '')
+                or a.get_text(strip=True)
+            )
             if not title:
                 continue
 
-            pic = ""
-            if img:
-                pic = img.get('data-original') or img.get('data-src') or img.get('src', '')
-
-            # 若當前 <a> 沒有包住 <img>，嘗試從父容器尋找海報與備註
-            parent = a.find_parent(['div', 'li'])
+            # 提取集數/狀態備註
             remarks = ""
-            if parent:
-                if not pic:
-                    p_img = parent.select_one('img')
-                    if p_img:
-                        pic = p_img.get('data-original') or p_img.get('data-src') or p_img.get('src', '')
-                note_el = parent.select_one('.module-item-note, .pic-text, .remarks, .tag')
-                if note_el:
-                    remarks = note_el.get_text(strip=True)
+            note_el = card.select_one('.module-item-note, .pic-text, .remarks, .tag, .state, span')
+            if note_el and note_el.get_text(strip=True) != title:
+                remarks = note_el.get_text(strip=True)
 
             seen_ids.add(vid)
             videos.append({
                 "vod_id": vid,
                 "vod_name": title.strip(),
-                "vod_pic": self._fix_url(pic),
+                "vod_pic": pic,
                 "vod_remarks": remarks
             })
+
+        # 策略 B: 若策略 A 未抓到任何片卡，退回全局掃描帶有 /upload/vod/ 圖片的父層連結
+        if not videos:
+            for img in soup.select('img[src*="/upload/vod/"], img[data-original*="/upload/vod/"], img[data-src*="/upload/vod/"], [style*="/upload/vod/"]'):
+                parent_a = img.find_parent('a') or (img.parent.select_one('a') if img.parent else None)
+                if not parent_a:
+                    continue
+                href = parent_a.get('href', '')
+                match = re.search(r'/(\d+)(?:\.html)?', href)
+                if not match:
+                    continue
+                vid = match.group(1)
+                if vid in seen_ids:
+                    continue
+
+                pic = self._extract_img_url(img)
+                title = parent_a.get('title') or img.get('alt') or parent_a.get_text(strip=True) or f"影片_{vid}"
+
+                seen_ids.add(vid)
+                videos.append({
+                    "vod_id": vid,
+                    "vod_name": title.strip(),
+                    "vod_pic": pic,
+                    "vod_remarks": ""
+                })
+
         return videos
+
+    def _find_card_pic(self, card, a_tag):
+        # 1. 檢查 <img> 標籤的各種懶加載屬性
+        img = card.select_one('img')
+        if img:
+            url = self._extract_img_url(img)
+            if url:
+                return url
+
+        # 2. 檢查 <a> 或縮圖容器上的 style="background-image: url(...)" 或 data-original
+        for el in [a_tag] + card.select('[data-original], [data-src], [data-bg], [style*="url("]'):
+            url = self._extract_img_url(el)
+            if url:
+                return url
+        return ""
+
+    def _extract_img_url(self, el):
+        if not el:
+            return ""
+        # 依序檢查常見圖片屬性
+        for attr in ['data-original', 'data-src', 'data-echo', 'data-lazy-src', 'data-bg', 'src']:
+            val = el.get(attr, '')
+            if val and not val.startswith('data:image') and ('/upload/' in val or '/img/' in val or val.startswith('http')):
+                return self._fix_url(val)
+
+        # 檢查 inline style 中的 background-image: url(...)
+        style = el.get('style', '')
+        if 'url(' in style:
+            m = re.search(r'url\([\'"]?(.*?)[\'"]?\)', style)
+            if m and m.group(1):
+                return self._fix_url(m.group(1))
+        return ""
 
     def _fix_url(self, url):
         if not url:
             return ""
+        url = url.strip()
         if url.startswith('//'):
             return 'https:' + url
         if url.startswith('/'):
