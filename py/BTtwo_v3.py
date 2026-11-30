@@ -152,7 +152,6 @@ class Spider(Spider):
 
     def playerContent(self, flag, id, vipFlags):
         """播放链接"""
-        # 兼容完整URL或播放ID
         if id.startswith('http'):
             play_url = id
         elif id.startswith('/'):
@@ -218,23 +217,24 @@ class Spider(Spider):
         return url
 
     def _get_videos(self, doc, limit=None):
-        """适配新版 Tailwind CSS 结构获取视频列表"""
+        """精准定位新版 Tailwind CSS 片卡（以 object-cover 封面图 + /play/ 链接为锚点）"""
         if doc is None:
             return []
         videos = []
         seen_ids = set()
 
-        # 优先定位包含 /play/ 链接与 h3 标题的卡片，向上追溯两层父节点以包含封面图
+        # 优先匹配最贴近封面链接的独立卡片父节点，避免误抓整个外层 grid 容器
         selectors = [
-            '//a[contains(@href,"/play/") and .//h3]/../..',
+            '//a[contains(@href,"/play/") and .//img[contains(@class,"object-cover")]]/..',
+            '//a[contains(@href,"/play/") and .//img]/..',
             '//div[.//a[contains(@href,"/play/")] and .//h3]',
-            '//li[.//a[contains(@href,"/play/")]]',
             '//li[.//a[contains(@href,"/movie/")]]'
         ]
 
         for selector in selectors:
             elements = doc.xpath(selector)
             if elements:
+                self.log(f"命中片卡选择器: {selector}，候选节点数: {len(elements)}")
                 for elem in elements:
                     video = self._extract_video_info(elem)
                     if video and video['vod_id'] not in seen_ids:
@@ -248,7 +248,7 @@ class Spider(Spider):
         return videos
 
     def _extract_video_info(self, element):
-        """提取单条视频卡片信息（兼容新版 /play/ 与旧版 /movie/）"""
+        """提取单条片卡信息（兼容 alt 标题、h3 标题与百度图床代理）"""
         try:
             links = element.xpath('.//a[contains(@href,"/play/") or contains(@href,"/movie/")]/@href')
             if not links:
@@ -261,17 +261,23 @@ class Spider(Spider):
             if not vod_id:
                 return None
 
+            # 优先提取 h3 标题，若结构分离则直接从封面 img 的 alt 属性获取片名
             title = self._extract_first_text(element, [
                 './/h3/text()',
                 './/h3/a/text()',
+                './/img[contains(@class,"object-cover")]/@alt',
+                './/img/@alt',
                 './/a[contains(@href,"/play/")]/@title',
-                './/a/@title',
-                './/img/@alt'
+                './/a/@title'
             ], min_len=1)
             if not title:
                 return None
 
+            # 提取封面图（兼容百度图床代理链接与懒加载）
             pic = self._extract_valid_image(element, [
+                './/img[contains(@class,"object-cover")]/@data-original',
+                './/img[contains(@class,"object-cover")]/@data-src',
+                './/img[contains(@class,"object-cover")]/@src',
                 './/img/@data-original',
                 './/img/@data-src',
                 './/img/@src'
@@ -361,11 +367,11 @@ class Spider(Spider):
             title = self._extract_first_text(doc, ['//h1/text()', '//h2/text()', '//title/text()'])
 
             pic = self._extract_valid_image(doc, [
+                '//img[contains(@class,"object-cover")]/@data-original',
+                '//img[contains(@class,"object-cover")]/@src',
                 '//div[contains(@class,"dyimg")]//img/@src',
-                '//img[contains(@class,"poster")]/@data-original',
                 '//img[contains(@class,"poster")]/@src',
-                '//div[contains(@class,"poster")]//img/@src',
-                '//img[contains(@class,"object-cover")]/@src'
+                '//div[contains(@class,"poster")]//img/@src'
             ])
 
             desc = ''
