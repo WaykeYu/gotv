@@ -10,6 +10,17 @@ import requests
 sys.path.append('..')
 from base.spider import Spider
 
+# 嘗試載入進階抗封鎖請求庫 (多數新版 TVBox Python 環境已內建其中之一)
+try:
+    from curl_cffi import requests as cffi_requests
+except ImportError:
+    cffi_requests = None
+
+try:
+    import cloudscraper
+except ImportError:
+    cloudscraper = None
+
 
 class Spider(Spider):
     def getName(self):
@@ -17,12 +28,65 @@ class Spider(Spider):
 
     def init(self, extend=""):
         self.host = "https://www.wangfei.tv"
+        self.custom_cookie = ""
+        self.custom_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+        # 支援從 config.json 的 "ext" 欄位傳入 cookie 與 ua
+        # 格式範例: {"cookie": "cf_clearance=xxxx...", "ua": "Mozilla/5.0..."}
+        if extend:
+            try:
+                ext_data = json.loads(extend) if isinstance(extend, str) else extend
+                if isinstance(ext_data, dict):
+                    self.custom_cookie = ext_data.get("cookie", "")
+                    if ext_data.get("ua"):
+                        self.custom_ua = ext_data.get("ua")
+            except Exception:
+                # 若 ext 直接傳入純字串，視為 Cookie
+                if "cf_clearance" in str(extend) or "=" in str(extend):
+                    self.custom_cookie = str(extend).strip()
+
         self.headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+            "User-Agent": self.custom_ua,
             "Referer": self.host + "/",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7"
         }
+        if self.custom_cookie:
+            self.headers["Cookie"] = self.custom_cookie
+
+        self.scraper = cloudscraper.create_scraper() if cloudscraper else None
+
+    def _get_page(self, url):
+        """統一請求方法：自動嘗試 curl_cffi -> cloudscraper -> 標準 fetch"""
+        # 1. 若有手動設定 Cookie，優先帶著 Cookie 請求
+        if self.custom_cookie:
+            if cffi_requests:
+                try:
+                    return cffi_requests.get(url, headers=self.headers, impersonate="chrome124", timeout=15)
+                except Exception:
+                    pass
+            return requests.get(url, headers=self.headers, timeout=15)
+
+        # 2. 優先使用 curl_cffi 模擬 Chrome 指紋繞過 Cloudflare
+        if cffi_requests:
+            try:
+                rsp = cffi_requests.get(url, headers=self.headers, impersonate="chrome124", timeout=15)
+                if rsp.status_code == 200 and "Just a moment" not in rsp.text:
+                    return rsp
+            except Exception:
+                pass
+
+        # 3. 其次嘗試 cloudscraper 解盾
+        if self.scraper:
+            try:
+                rsp = self.scraper.get(url, headers=self.headers, timeout=15)
+                if rsp.status_code == 200 and "Just a moment" not in rsp.text:
+                    return rsp
+            except Exception:
+                pass
+
+        # 4. 最後退回 TVBox 原生 fetch
+        return self.fetch(url, headers=self.headers)
 
     def isVideoFormat(self, url):
         pass
@@ -32,7 +96,6 @@ class Spider(Spider):
 
     def homeContent(self, filter):
         result = {}
-        # 預設分類
         classes = [
             {"type_name": "電影", "type_id": "1"},
             {"type_name": "連續劇", "type_id": "2"},
@@ -43,10 +106,9 @@ class Spider(Spider):
         result['class'] = classes
 
         try:
-            rsp = self.fetch(self.host, headers=self.headers)
+            rsp = self._get_page(self.host)
             soup = BeautifulSoup(rsp.text, 'html.parser')
 
-            # 1. 自動抓取導航列真實分類 ID (/vodtype/ID.html)
             nav_links = soup.select('a[href*="/vodtype/"]')
             if nav_links:
                 seen_ids = set()
@@ -63,18 +125,15 @@ class Spider(Spider):
                 if dynamic_classes:
                     result['class'] = dynamic_classes
 
-            # 2. 解析首頁影片片卡
             videos = self._parse_vod_list(soup)
 
-            # 3. 若抓不到任何片卡，回傳除錯資訊片卡，直接顯示伺服器回應狀態與原因
             if not videos:
                 page_title = soup.title.string.strip() if (soup.title and soup.title.string) else "無標題"
-                snippet = re.sub(r'\s+', ' ', rsp.text[:120]).strip()
                 videos = [{
-                    "vod_id": "debug_info",
-                    "vod_name": f"[除錯] 狀態:{rsp.status_code} | 標題:{page_title}",
+                    "vod_id": "debug_cf",
+                    "vod_name": f"[CF盾攔截] 狀態:{rsp.status_code} | 標題:{page_title}",
                     "vod_pic": "",
-                    "vod_remarks": snippet
+                    "vod_remarks": "需在配置 ext 中填入 cf_clearance Cookie"
                 }]
 
             result['list'] = videos
@@ -83,7 +142,7 @@ class Spider(Spider):
                 "vod_id": "debug_error",
                 "vod_name": f"[請求異常] {str(e)}",
                 "vod_pic": "",
-                "vod_remarks": "請檢查網路或網址是否可正常連線"
+                "vod_remarks": ""
             }]
 
         # 篩選條件設定 (依條件 2: https://www.wangfei.tv/vodshow/id/)
@@ -169,17 +228,17 @@ class Spider(Spider):
             url = f"{self.host}/vodshow/{tid}-{area}-{by}-{vod_class}-----{pg}---{year}.html"
 
         try:
-            rsp = self.fetch(url, headers=self.headers)
+            rsp = self._get_page(url)
             soup = BeautifulSoup(rsp.text, 'html.parser')
             videos = self._parse_vod_list(soup)
 
             if not videos:
                 page_title = soup.title.string.strip() if (soup.title and soup.title.string) else "無標題"
                 videos = [{
-                    "vod_id": "debug_cat",
-                    "vod_name": f"[分類除錯] 狀態:{rsp.status_code} | 標題:{page_title}",
+                    "vod_id": "debug_cf",
+                    "vod_name": f"[CF盾攔截] 狀態:{rsp.status_code} | 標題:{page_title}",
                     "vod_pic": "",
-                    "vod_remarks": url
+                    "vod_remarks": "請在配置檔 ext 中填入 cf_clearance Cookie"
                 }]
         except Exception as e:
             videos = [{
@@ -201,14 +260,14 @@ class Spider(Spider):
         if vid.startswith("debug"):
             return {"list": [{
                 "vod_id": vid,
-                "vod_name": "除錯資訊說明",
-                "vod_content": "若狀態碼為 403/503 或標題顯示 Just a moment / 安全驗證，表示網站開啟了防爬蟲盾；若狀態碼為 200 且標題正常，請檢查網頁原始碼的影片連結結構。",
-                "vod_play_from": "除錯提示",
-                "vod_play_url": "無播放源$debug"
+                "vod_name": "Cloudflare 403 繞過說明",
+                "vod_content": "該網站開啟了 Cloudflare 盾驗證。請在電腦瀏覽器打開 https://www.wangfei.tv/ 通過驗證後，按 F12 -> Application(應用程式) -> Cookies 複製 cf_clearance 的值，以及 Network 標頭中的 User-Agent，填入 TVBox 配置檔的 ext 欄位中。",
+                "vod_play_from": "操作指引",
+                "vod_play_url": "請配置Cookie$debug"
             }]}
 
         url = f"{self.host}/voddetail/{vid}.html" if not vid.startswith('http') else vid
-        rsp = self.fetch(url, headers=self.headers)
+        rsp = self._get_page(url)
         soup = BeautifulSoup(rsp.text, 'html.parser')
 
         vod = {
@@ -268,14 +327,14 @@ class Spider(Spider):
     def searchContent(self, key, quick, pg="1"):
         encoded_key = urllib.parse.quote(key)
         url = f"{self.host}/vodsearch/{encoded_key}----------{pg}---.html"
-        rsp = self.fetch(url, headers=self.headers)
+        rsp = self._get_page(url)
         soup = BeautifulSoup(rsp.text, 'html.parser')
         videos = self._parse_vod_list(soup)
         return {"list": videos, "page": int(pg)}
 
     def playerContent(self, flag, id, vipFlags):
         url = f"{self.host}/vodplay/{id}.html" if not id.startswith('http') else id
-        rsp = self.fetch(url, headers=self.headers)
+        rsp = self._get_page(url)
         html = rsp.text
 
         match = re.search(r'var\s+player_aaaa\s*=\s*(\{.*?\});', html, re.S)
@@ -317,7 +376,6 @@ class Spider(Spider):
         videos = []
         seen_ids = set()
 
-        # 策略 A: 從常見卡片容器提取 (支援 /voddetail/, /detail/, /vodplay/)
         cards = soup.select('.module-item, .stui-vodlist__box, .vodlist_item, .myui-vodlist__box, li, .item, .card')
         for card in cards:
             a = card.select_one('a[href*="/voddetail/"], a[href*="/detail/"], a[href*="/vodplay/"]')
@@ -358,7 +416,6 @@ class Spider(Spider):
                 "vod_remarks": remarks
             })
 
-        # 策略 B: 全局掃描包含 /upload/vod/ 或 /img/ 的海報元素
         if not videos:
             for img in soup.select('img[src*="/upload/vod/"], img[data-original*="/upload/vod/"], img[data-src*="/upload/vod/"], img[src*="/img/"], [style*="/upload/vod/"]'):
                 parent_a = img.find_parent('a') or (img.parent.select_one('a') if img.parent else None)
