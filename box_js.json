@@ -3,7 +3,7 @@
   "sites": [
     {
       "key": "json_短剧影视",
-      "name": "[JSON] 短剧影视 (8ms)",
+      "name": "[JSON] 短剧影视 (31ms)",
       "type": 3,
       "api": "./js/s/短剧影视.json",
       "searchable": 1,
@@ -12,18 +12,8 @@
       "ext": "https://www.duanjuwang.cc/vodtype/{cateId}/page/{catePg}.html"
     },
     {
-      "key": "js_huya",
-      "name": "[JS] huya (22ms)",
-      "type": 3,
-      "api": "./js/huya.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.huya.com"
-    },
-    {
       "key": "js_imaple",
-      "name": "[JS] imaple (30ms)",
+      "name": "[JS] imaple (33ms)",
       "type": 3,
       "api": "./js/imaple.js",
       "searchable": 1,
@@ -32,38 +22,8 @@
       "ext": "https://imaple.tv"
     },
     {
-      "key": "js_人人电影网",
-      "name": "[JS] 人人电影网 (31ms)",
-      "type": 3,
-      "api": "./js/xiaosa/js/人人电影网.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.rrdynb.com"
-    },
-    {
-      "key": "js_海龟",
-      "name": "[JS] 海龟 (32ms)",
-      "type": 3,
-      "api": "./js/海龟.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.haigui.tv"
-    },
-    {
-      "key": "js_奇米动漫",
-      "name": "[JS] 奇米动漫 (34ms)",
-      "type": 3,
-      "api": "./js/xiaosa/js/奇米动漫.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "http://www.qimiqimi.net"
-    },
-    {
       "key": "json_面包影视",
-      "name": "[JSON] 面包影视 (35ms)",
+      "name": "[JSON] 面包影视 (46ms)",
       "type": 3,
       "api": "./js/xiaosa/XBPQ/面包影视.json",
       "searchable": 1,
@@ -72,18 +32,18 @@
       "ext": "https://v.aiwule.com/vodshow/{cateId}-{area}-{by}-{class}-{lang}-{letter}---{catePg}---{year}.html"
     },
     {
-      "key": "json_蜡笔",
-      "name": "[JSON] 蜡笔 (37ms)",
+      "key": "js_人人电影网",
+      "name": "[JS] 人人电影网 (47ms)",
       "type": 3,
-      "api": "./js/xiaosa/json/蜡笔.json",
+      "api": "./js/xiaosa/js/人人电影网.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.labi88.sbs"
+      "ext": "https://www.rrdynb.com"
     },
     {
       "key": "json_wogg",
-      "name": "[JSON] wogg (41ms)",
+      "name": "[JSON] wogg (49ms)",
       "type": 3,
       "api": "./js/xiaosa/json/wogg.json",
       "searchable": 1,
@@ -92,78 +52,18 @@
       "ext": "http://www.wogg.lol"
     },
     {
-      "key": "json_爱看",
-      "name": "[JSON] 爱看 (43ms)",
+      "key": "json_蜡笔",
+      "name": "[JSON] 蜡笔 (51ms)",
       "type": 3,
-      "api": "./js/s/爱看.json",
+      "api": "./js/xiaosa/json/蜡笔.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www1.aikanbot.com"
+      "ext": "https://www.labi88.sbs"
     },
     {
-      "key": "json_lb",
-      "name": "[JSON] lb (46ms)",
-      "type": 3,
-      "api": "./js/xiaosa/json/lb.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "http://www.labi88.sbs"
-    },
-    {
-      "key": "json_小枫影视",
-      "name": "[JSON] 小枫影视 (48ms)",
-      "type": 3,
-      "api": "./js/s/小枫影视.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://kekedy.icu/vodshow/{cateId}-{area}-{by}-{class}-{lang}----{catePg}---{year}.html"
-    },
-    {
-      "key": "json_面包",
-      "name": "[JSON] 面包 (51ms)",
-      "type": 3,
-      "api": "./js/s/面包.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://v.aiwule.com"
-    },
-    {
-      "key": "json_可可影视1",
-      "name": "[JSON] 可可影视1 (57ms)",
-      "type": 3,
-      "api": "./js/s/可可影视1.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.kmxibanyayu.com/vs/{cateId}-{area}--{class}-----{catePg}---{year}.html"
-    },
-    {
-      "key": "json_og",
-      "name": "[JSON] og (60ms)",
-      "type": 3,
-      "api": "./js/xiaosa/json/og.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://woog.nxog.eu.org"
-    },
-    {
-      "key": "json_玩偶",
-      "name": "[JSON] 玩偶 (62ms)",
-      "type": 3,
-      "api": "./js/xiaosa/json/玩偶.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.wogg.lol"
-    },
-    {
-      "key": "json_BT天堂",
-      "name": "[JSON] BT天堂 (63ms)",
+      "key": "js_海龟",
+      "name": "[JS] 海龟 (59ms)",
       "type": 3,
       "api": "./js/s/BT天堂.json",
       "searchable": 1,
@@ -232,6 +132,66 @@
       "ext": "https://www.dmmiku.com"
     },
     {
+      "key": "json_爱看",
+      "name": "[JSON] 爱看 (61ms)",
+      "type": 3,
+      "api": "./js/s/爱看.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www1.aikanbot.com"
+    },
+    {
+      "key": "json_电影港",
+      "name": "[JSON] 电影港 (70ms)",
+      "type": 3,
+      "api": "./js/s/电影港.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.dygang.tv/{cateId}/index_{catePg}.htm[firstPage=https://www.dygang.cc/{cateId}/index.htm]"
+    },
+    {
+      "key": "json_小镇影视",
+      "name": "[JSON] 小镇影视 (73ms)",
+      "type": 3,
+      "api": "./js/xiaosa/XBPQ/小镇影视.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://dyxz.tv/list/{cateId}_{catePg}.html"
+    },
+    {
+      "key": "js_dygang",
+      "name": "[JS] dygang (89ms)",
+      "type": 3,
+      "api": "./js/dygang.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.dygang.tv"
+    },
+    {
+      "key": "json_骚火影视",
+      "name": "[JSON] 骚火影视 (98ms)",
+      "type": 3,
+      "api": "./js/xiaosa/XBPQ/骚火影视.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://shdy2.com/list/{cateId}-{catePg}.html"
+    },
+    {
+      "key": "json_面包",
+      "name": "[JSON] 面包 (100ms)",
+      "type": 3,
+      "api": "./js/s/面包.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://v.aiwule.com"
+    },
+    {
       "key": "json_花都",
       "name": "[JSON] 花都 (100ms)",
       "type": 3,
@@ -242,8 +202,8 @@
       "ext": "https://hd.huaduys.cc/vodshow/{cateId}--------{catePg}---.html"
     },
     {
-      "key": "json_多多",
-      "name": "[JSON] 多多 (102ms)",
+      "key": "json_可可影视1",
+      "name": "[JSON] 可可影视1 (109ms)",
       "type": 3,
       "api": "./js/xiaosa/json/多多.json",
       "searchable": 1,
@@ -272,8 +232,88 @@
       "ext": "http://dyxz.tv/list/{cateId}_{catePg}.html"
     },
     {
+      "key": "json_玩偶",
+      "name": "[JSON] 玩偶 (111ms)",
+      "type": 3,
+      "api": "./js/xiaosa/json/玩偶.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.wogg.lol"
+    },
+    {
+      "key": "json_lb",
+      "name": "[JSON] lb (122ms)",
+      "type": 3,
+      "api": "./js/xiaosa/json/lb.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://www.labi88.sbs"
+    },
+    {
+      "key": "js_奇米动漫",
+      "name": "[JS] 奇米动漫 (127ms)",
+      "type": 3,
+      "api": "./js/xiaosa/js/奇米动漫.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://www.qimiqimi.net"
+    },
+    {
+      "key": "js_apple",
+      "name": "[JS] apple (129ms)",
+      "type": 3,
+      "api": "./js/apple.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://asp.xpgtv.com"
+    },
+    {
+      "key": "json_三四影视",
+      "name": "[JSON] 三四影视 (143ms)",
+      "type": 3,
+      "api": "./js/xiaosa/XBPQ/三四影视.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://ikan234.com/show/{cateId}-{area}--{class}-----{catePg}---{year}.html"
+    },
+    {
+      "key": "json_尼玛影视",
+      "name": "[JSON] 尼玛影视 (146ms)",
+      "type": 3,
+      "api": "./js/s/尼玛影视.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://nm.xxxc137.top/vodshow/{cateId}-{area}--{class}-----{catePg}---{year}.html"
+    },
+    {
+      "key": "js_555影视",
+      "name": "[JS] 555影视 (149ms)",
+      "type": 3,
+      "api": "./js/555影视.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.55i5m2t9p6.shop"
+    },
+    {
+      "key": "json_og",
+      "name": "[JSON] og (175ms)",
+      "type": 3,
+      "api": "./js/xiaosa/json/og.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://woog.nxog.eu.org"
+    },
+    {
       "key": "json_雪糕影视",
-      "name": "[JSON] 雪糕影视 (144ms)",
+      "name": "[JSON] 雪糕影视 (208ms)",
       "type": 3,
       "api": "./js/xiaosa/XBPQ/雪糕影视.json",
       "searchable": 1,
@@ -282,44 +322,74 @@
       "ext": "https://www.xgitv.com/vshow/{cateId}-----------.html"
     },
     {
-      "key": "json_斗鱼直播",
-      "name": "[JSON] 斗鱼直播 (152ms)",
+      "key": "json_哔嘀影视",
+      "name": "[JSON] 哔嘀影视 (212ms)",
       "type": 3,
-      "api": "./js/s/斗鱼直播.json",
+      "api": "./js/s/哔嘀影视.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://m.douyu.com/api/room/list"
+      "ext": "https://www.yjys02.com"
     },
     {
-      "key": "json_电影港",
-      "name": "[JSON] 电影港 (190ms)",
+      "key": "json_泥巴影视",
+      "name": "[JSON] 泥巴影视 (215ms)",
       "type": 3,
-      "api": "./js/s/电影港.json",
+      "api": "./js/s/泥巴影视.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.dygang.tv/{cateId}/index_{catePg}.htm[firstPage=https://www.dygang.cc/{cateId}/index.htm]"
+      "ext": "https://www.niuxiongdi.com/nivodshow/{cateId}--{by}------{catePg}---.html"
     },
     {
-      "key": "js_dygang",
-      "name": "[JS] dygang (191ms)",
+      "key": "json_BT天堂",
+      "name": "[JSON] BT天堂 (217ms)",
       "type": 3,
-      "api": "./js/dygang.js",
+      "api": "./js/s/BT天堂.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.dygang.tv"
+      "ext": "https://www.bttt11.com"
     },
     {
-      "key": "js_apple",
-      "name": "[JS] apple (197ms)",
+      "key": "json_来看影视",
+      "name": "[JSON] 来看影视 (226ms)",
       "type": 3,
-      "api": "./js/apple.js",
+      "api": "./js/xiaosa/XYQHiker/来看影视.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "http://asp.xpgtv.com"
+      "ext": "https://lkvod.org"
+    },
+    {
+      "key": "json_歪片影视",
+      "name": "[JSON] 歪片影视 (231ms)",
+      "type": 3,
+      "api": "./js/s/歪片影视.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.waipian30.com"
+    },
+    {
+      "key": "json_哆啦新番社",
+      "name": "[JSON] 哆啦新番社 (245ms)",
+      "type": 3,
+      "api": "./js/xiaosa/XBPQ/哆啦新番社.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://dora.xiaoxinbk.com"
+    },
+    {
+      "key": "js_huya",
+      "name": "[JS] huya (248ms)",
+      "type": 3,
+      "api": "./js/huya.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.huya.com"
     },
     {
       "key": "json_三九影视",
@@ -332,48 +402,18 @@
       "ext": "https://www.539539.xyz/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html"
     },
     {
-      "key": "json_骚火",
-      "name": "[JSON] 骚火 (206ms)",
+      "key": "json_莫小影视",
+      "name": "[JSON] 莫小影视 (284ms)",
       "type": 3,
-      "api": "./js/s/骚火.json",
+      "api": "./js/xiaosa/XBPQ/莫小影视.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://shdy2.com/list/{cateId}-{catePg}.html"
-    },
-    {
-      "key": "json_三四影视",
-      "name": "[JSON] 三四影视 (217ms)",
-      "type": 3,
-      "api": "./js/xiaosa/XBPQ/三四影视.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://ikan234.com/show/{cateId}-{area}--{class}-----{catePg}---{year}.html"
-    },
-    {
-      "key": "js_xzys",
-      "name": "[JS] xzys (222ms)",
-      "type": 3,
-      "api": "./js/xzys.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://xzys.fun"
-    },
-    {
-      "key": "json_泥巴影视",
-      "name": "[JSON] 泥巴影视 (236ms)",
-      "type": 3,
-      "api": "./js/s/泥巴影视.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.niuxiongdi.com/nivodshow/{cateId}--{by}------{catePg}---.html"
+      "ext": "https://www.moxy.top"
     },
     {
       "key": "js_aipanso",
-      "name": "[JS] aipanso (274ms)",
+      "name": "[JS] aipanso (331ms)",
       "type": 3,
       "api": "./js/aipanso.js",
       "searchable": 1,
@@ -382,248 +422,18 @@
       "ext": "https://aipanso.com"
     },
     {
-      "key": "json_aa",
-      "name": "[JSON] aa (334ms)",
+      "key": "js_xzys",
+      "name": "[JS] xzys (345ms)",
       "type": 3,
-      "api": "./js/aa.json",
+      "api": "./js/xzys.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "http://zhangqun19.serv00.net/cctv.php"
-    },
-    {
-      "key": "json_巴士动漫",
-      "name": "[JSON] 巴士动漫 (344ms)",
-      "type": 3,
-      "api": "./js/xiaosa/XYQHiker/巴士动漫.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://dm84.net"
-    },
-    {
-      "key": "json_小红",
-      "name": "[JSON] 小红 (366ms)",
-      "type": 3,
-      "api": "./js/s/小红.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://xiaohys.com"
-    },
-    {
-      "key": "json_玩偶哥哥",
-      "name": "[JSON] 玩偶哥哥 (379ms)",
-      "type": 3,
-      "api": "./js/s/玩偶哥哥.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.wogg.net"
-    },
-    {
-      "key": "js_kkpans",
-      "name": "[JS] kkpans (395ms)",
-      "type": 3,
-      "api": "./js/kkpans.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.kkpans.com"
-    },
-    {
-      "key": "js_荐片",
-      "name": "[JS] 荐片 (441ms)",
-      "type": 3,
-      "api": "./js/荐片.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://api.ztcgi.com"
-    },
-    {
-      "key": "json_来看影视",
-      "name": "[JSON] 来看影视 (457ms)",
-      "type": 3,
-      "api": "./js/xiaosa/XYQHiker/来看影视.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://lkvod.org"
-    },
-    {
-      "key": "json_秀儿",
-      "name": "[JSON] 秀儿 (496ms)",
-      "type": 3,
-      "api": "./js/s/秀儿.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.ima-pearl.com/vod/search"
-    },
-    {
-      "key": "json_采集静态",
-      "name": "[JSON] 采集静态 (543ms)",
-      "type": 3,
-      "api": "./js/xiaosa/json/采集静态.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://caiji.moduapi.cc"
-    },
-    {
-      "key": "json_人人",
-      "name": "[JSON] 人人 (605ms)",
-      "type": 3,
-      "api": "./js/s/人人.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://svip1.fun/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html"
-    },
-    {
-      "key": "js_ddys",
-      "name": "[JS] ddys (674ms)",
-      "type": 3,
-      "api": "./js/ddys.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://ddys.wiki"
-    },
-    {
-      "key": "js_meijumi",
-      "name": "[JS] meijumi (680ms)",
-      "type": 3,
-      "api": "./js/meijumi.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.meijumi.net"
-    },
-    {
-      "key": "js_tzfile",
-      "name": "[JS] tzfile (736ms)",
-      "type": 3,
-      "api": "./js/tzfile.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://t-rex.tzfile.com"
-    },
-    {
-      "key": "js_index.config",
-      "name": "[JS] index.config (792ms)",
-      "type": 3,
-      "api": "./js/index.config.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://sub.ottiptv.cc/bililive.m3u"
-    },
-    {
-      "key": "js_低端影视",
-      "name": "[JS] 低端影视 (862ms)",
-      "type": 3,
-      "api": "./js/低端影视.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.ddys.run"
-    },
-    {
-      "key": "js_funletu",
-      "name": "[JS] funletu (932ms)",
-      "type": 3,
-      "api": "./js/funletu.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://v.funletu.com"
-    },
-    {
-      "key": "json_八号影视",
-      "name": "[JSON] 八号影视 (940ms)",
-      "type": 3,
-      "api": "./js/s/八号影视.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "http://www.bahaotv.com"
-    },
-    {
-      "key": "json_养生堂",
-      "name": "[JSON] 养生堂 (944ms)",
-      "type": 3,
-      "api": "./js/s/养生堂.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://pc.api.btime.com/btimeweb/infoFlow"
-    },
-    {
-      "key": "json_aliyunpansearch",
-      "name": "[JSON] aliyunpansearch (968ms)",
-      "type": 3,
-      "api": "./js/xiaosa/json/aliyunpansearch.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://ys1api.yingso.fun/v7/ali/all"
-    },
-    {
-      "key": "js_lx-music",
-      "name": "[JS] lx-music (972ms)",
-      "type": 3,
-      "api": "./js/lx-music.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://88.lxmusic.xn--fiqs8s"
-    },
-    {
-      "key": "js_全盘",
-      "name": "[JS] 全盘 (979ms)",
-      "type": 3,
-      "api": "./js/xiaosa/js/全盘.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://so.yuneu.com"
-    },
-    {
-      "key": "json_兔小贝2",
-      "name": "[JSON] 兔小贝2 (983ms)",
-      "type": 3,
-      "api": "./js/s/兔小贝2.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.tuxiaobei.com/subject/{cateId}"
-    },
-    {
-      "key": "json_兔小贝",
-      "name": "[JSON] 兔小贝 (1025ms)",
-      "type": 3,
-      "api": "./js/s/兔小贝.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.tuxiaobei.com/list/mip-data"
-    },
-    {
-      "key": "json_影搜",
-      "name": "[JSON] 影搜 (1035ms)",
-      "type": 3,
-      "api": "./js/s/影搜.json",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://yingso.fun"
+      "ext": "https://xzys.fun"
     },
     {
       "key": "json_zz",
-      "name": "[JSON] zz (1083ms)",
+      "name": "[JSON] zz (353ms)",
       "type": 3,
       "api": "./js/xiaosa/json/zz.json",
       "searchable": 1,
@@ -632,68 +442,198 @@
       "ext": "https://www.mihdr.top"
     },
     {
-      "key": "json_河马短剧",
-      "name": "[JSON] 河马短剧 (1104ms)",
+      "key": "json_多多",
+      "name": "[JSON] 多多 (380ms)",
       "type": 3,
-      "api": "./js/s/河马短剧.json",
+      "api": "./js/xiaosa/json/多多.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.kuaikaw.cn"
+      "ext": "https://tv.yydsys.top"
     },
     {
-      "key": "js_新韩剧网",
-      "name": "[JS] 新韩剧网 (1139ms)",
+      "key": "json_小枫影视",
+      "name": "[JSON] 小枫影视 (393ms)",
       "type": 3,
-      "api": "./js/新韩剧网.js",
+      "api": "./js/s/小枫影视.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.hanju7.com"
+      "ext": "https://kekedy.icu/vodshow/{cateId}-{area}-{by}-{class}-{lang}----{catePg}---{year}.html"
     },
     {
-      "key": "js_tuxiaobei",
-      "name": "[JS] tuxiaobei (1266ms)",
+      "key": "js_tzfile",
+      "name": "[JS] tzfile (396ms)",
       "type": 3,
-      "api": "./js/tuxiaobei.js",
+      "api": "./js/tzfile.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.tuxiaobei.com"
+      "ext": "https://t-rex.tzfile.com"
     },
     {
-      "key": "json_飞快",
-      "name": "[JSON] 飞快 (1331ms)",
+      "key": "json_采集静态",
+      "name": "[JSON] 采集静态 (406ms)",
       "type": 3,
-      "api": "./js/s/飞快.json",
+      "api": "./js/xiaosa/json/采集静态.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://feikuai.in"
+      "ext": "https://caiji.moduapi.cc"
     },
     {
-      "key": "json_农民影视",
-      "name": "[JSON] 农民影视 (1335ms)",
+      "key": "js_kkpans",
+      "name": "[JS] kkpans (408ms)",
       "type": 3,
-      "api": "./js/xiaosa/XYQHiker/农民影视.json",
+      "api": "./js/kkpans.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://vip.wwgz.cn:5200"
+      "ext": "https://www.kkpans.com"
     },
     {
-      "key": "js_xb6v",
-      "name": "[JS] xb6v (1336ms)",
+      "key": "json_玩偶哥哥",
+      "name": "[JSON] 玩偶哥哥 (429ms)",
       "type": 3,
-      "api": "./js/xb6v.js",
+      "api": "./js/s/玩偶哥哥.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "http://www.xb6v.com"
+      "ext": "https://www.wogg.net"
+    },
+    {
+      "key": "js_异世界",
+      "name": "[JS] 异世界 (440ms)",
+      "type": 3,
+      "api": "./js/xiaosa/js/异世界.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.dmmiku.com"
+    },
+    {
+      "key": "js_ddys",
+      "name": "[JS] ddys (466ms)",
+      "type": 3,
+      "api": "./js/ddys.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://ddys.wiki"
+    },
+    {
+      "key": "js_index.config",
+      "name": "[JS] index.config (490ms)",
+      "type": 3,
+      "api": "./js/index.config.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://sub.ottiptv.cc/bililive.m3u"
+    },
+    {
+      "key": "json_巴士动漫",
+      "name": "[JSON] 巴士动漫 (520ms)",
+      "type": 3,
+      "api": "./js/xiaosa/XYQHiker/巴士动漫.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://dm84.net"
+    },
+    {
+      "key": "js_meijumi",
+      "name": "[JS] meijumi (598ms)",
+      "type": 3,
+      "api": "./js/meijumi.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.meijumi.net"
+    },
+    {
+      "key": "json_小红",
+      "name": "[JSON] 小红 (602ms)",
+      "type": 3,
+      "api": "./js/s/小红.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://xiaohys.com"
+    },
+    {
+      "key": "json_aa",
+      "name": "[JSON] aa (697ms)",
+      "type": 3,
+      "api": "./js/aa.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://zhangqun19.serv00.net/cctv.php"
+    },
+    {
+      "key": "json_养生堂",
+      "name": "[JSON] 养生堂 (750ms)",
+      "type": 3,
+      "api": "./js/s/养生堂.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://pc.api.btime.com/btimeweb/infoFlow"
+    },
+    {
+      "key": "js_低端影视",
+      "name": "[JS] 低端影视 (758ms)",
+      "type": 3,
+      "api": "./js/低端影视.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.ddys.run"
+    },
+    {
+      "key": "json_八号影视",
+      "name": "[JSON] 八号影视 (794ms)",
+      "type": 3,
+      "api": "./js/s/八号影视.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://www.bahaotv.com"
+    },
+    {
+      "key": "js_funletu",
+      "name": "[JS] funletu (803ms)",
+      "type": 3,
+      "api": "./js/funletu.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://v.funletu.com"
+    },
+    {
+      "key": "js_全盘",
+      "name": "[JS] 全盘 (807ms)",
+      "type": 3,
+      "api": "./js/xiaosa/js/全盘.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://so.yuneu.com"
+    },
+    {
+      "key": "json_aliyunpansearch",
+      "name": "[JSON] aliyunpansearch (812ms)",
+      "type": 3,
+      "api": "./js/xiaosa/json/aliyunpansearch.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://ys1api.yingso.fun/v7/ali/all"
     },
     {
       "key": "json_桃子影视",
-      "name": "[JSON] 桃子影视 (1435ms)",
+      "name": "[JSON] 桃子影视 (830ms)",
       "type": 3,
       "api": "./js/s/桃子影视.json",
       "searchable": 1,
@@ -702,8 +642,28 @@
       "ext": "http://www.mpfpj.com/vodshow/{cateId}-{area}--{class}-----{catePg}---{year}.html"
     },
     {
+      "key": "json_影搜",
+      "name": "[JSON] 影搜 (832ms)",
+      "type": 3,
+      "api": "./js/s/影搜.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://yingso.fun"
+    },
+    {
+      "key": "json_兔小贝2",
+      "name": "[JSON] 兔小贝2 (884ms)",
+      "type": 3,
+      "api": "./js/s/兔小贝2.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.tuxiaobei.com/subject/{cateId}"
+    },
+    {
       "key": "json_alist",
-      "name": "[JSON] alist (1508ms)",
+      "name": "[JSON] alist (886ms)",
       "type": 3,
       "api": "./js/xiaosa/json/alist.json",
       "searchable": 1,
@@ -712,8 +672,108 @@
       "ext": "https://rogsoft.ddnsto.com/softcenter/softcenter/res/icon-alist.png"
     },
     {
+      "key": "json_秀儿",
+      "name": "[JSON] 秀儿 (888ms)",
+      "type": 3,
+      "api": "./js/s/秀儿.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.ima-pearl.com/vod/search"
+    },
+    {
+      "key": "js_新韩剧网",
+      "name": "[JS] 新韩剧网 (915ms)",
+      "type": 3,
+      "api": "./js/新韩剧网.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.hanju7.com"
+    },
+    {
+      "key": "json_兔小贝",
+      "name": "[JSON] 兔小贝 (947ms)",
+      "type": 3,
+      "api": "./js/s/兔小贝.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.tuxiaobei.com/list/mip-data"
+    },
+    {
+      "key": "js_lx-music",
+      "name": "[JS] lx-music (950ms)",
+      "type": 3,
+      "api": "./js/lx-music.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://88.lxmusic.xn--fiqs8s"
+    },
+    {
+      "key": "js_荐片",
+      "name": "[JS] 荐片 (998ms)",
+      "type": 3,
+      "api": "./js/荐片.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://api.ztcgi.com"
+    },
+    {
+      "key": "json_河马短剧",
+      "name": "[JSON] 河马短剧 (1070ms)",
+      "type": 3,
+      "api": "./js/s/河马短剧.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.kuaikaw.cn"
+    },
+    {
+      "key": "js_tuxiaobei",
+      "name": "[JS] tuxiaobei (1080ms)",
+      "type": 3,
+      "api": "./js/tuxiaobei.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.tuxiaobei.com"
+    },
+    {
+      "key": "js_xb6v",
+      "name": "[JS] xb6v (1108ms)",
+      "type": 3,
+      "api": "./js/xb6v.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://www.xb6v.com"
+    },
+    {
+      "key": "json_斗鱼直播",
+      "name": "[JSON] 斗鱼直播 (1169ms)",
+      "type": 3,
+      "api": "./js/s/斗鱼直播.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://m.douyu.com/api/room/list"
+    },
+    {
+      "key": "json_农民影视",
+      "name": "[JSON] 农民影视 (1204ms)",
+      "type": 3,
+      "api": "./js/xiaosa/XYQHiker/农民影视.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://vip.wwgz.cn:5200"
+    },
+    {
       "key": "json_番茄短剧",
-      "name": "[JSON] 番茄短剧 (1623ms)",
+      "name": "[JSON] 番茄短剧 (1263ms)",
       "type": 3,
       "api": "./js/xiaosa/XBPQ/番茄短剧.json",
       "searchable": 1,
@@ -722,14 +782,34 @@
       "ext": "https://www.dzwhs.com/zwhstp/5.html"
     },
     {
-      "key": "json_巴蜀影视",
-      "name": "[JSON] 巴蜀影视 (2286ms)",
+      "key": "js_金牌影视-DS",
+      "name": "[JS] 金牌影视-DS (1372ms)",
       "type": 3,
-      "api": "./js/s/巴蜀影视.json",
+      "api": "./js/金牌影视-DS.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "http://www.jsjiyuan.com/t/{cateId}-{catePg}.html"
+      "ext": "https://www.sizhengxt.com"
+    },
+    {
+      "key": "json_飞快",
+      "name": "[JSON] 飞快 (1554ms)",
+      "type": 3,
+      "api": "./js/s/飞快.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://feikuai.in"
+    },
+    {
+      "key": "json_人人",
+      "name": "[JSON] 人人 (1609ms)",
+      "type": 3,
+      "api": "./js/s/人人.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://svip1.fun/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html"
     },
     {
       "key": "js_金牌影视-DS",
@@ -763,7 +843,7 @@
     },
     {
       "key": "json_api",
-      "name": "[JSON] api (3107ms)",
+      "name": "[JSON] api (1771ms)",
       "type": 3,
       "api": "./js/xiaosa/api.json",
       "searchable": 1,
@@ -772,10 +852,40 @@
       "ext": "http://v.rbotv.cn"
     },
     {
-      "key": "js_88看球",
-      "name": "[JS] 88看球 (14828ms)",
+      "key": "json_巴蜀影视",
+      "name": "[JSON] 巴蜀影视 (1848ms)",
       "type": 3,
-      "api": "./js/xiaosa/js/88看球.js",
+      "api": "./js/s/巴蜀影视.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://www.jsjiyuan.com/t/{cateId}-{catePg}.html"
+    },
+    {
+      "key": "json_全网看",
+      "name": "[JSON] 全网看 (2060ms)",
+      "type": 3,
+      "api": "./js/s/全网看.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.qkw1.com/qkwshow/{cateId}-{area}--{class}-----{catePg}---{year}.html"
+    },
+    {
+      "key": "json_爱你短剧",
+      "name": "[JSON] 爱你短剧 (2931ms)",
+      "type": 3,
+      "api": "./js/s/爱你短剧.json",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://ainidj.com"
+    },
+    {
+      "key": "js_88ball",
+      "name": "[JS] 88ball (13762ms)",
+      "type": 3,
+      "api": "./js/88ball.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
@@ -783,7 +893,7 @@
     },
     {
       "key": "json_虎牙直播",
-      "name": "[JSON] 虎牙直播 (43950ms)",
+      "name": "[JSON] 虎牙直播 (43248ms)",
       "type": 3,
       "api": "./js/s/虎牙直播.json",
       "searchable": 1,
