@@ -1,1 +1,10 @@
-{}
+{
+  "py/猎手影视.py": {
+    "first_fail_date": "2026-11-30",
+    "last_fail_date": "2026-11-30"
+  },
+  "py/电影猎手.py": {
+    "first_fail_date": "2026-11-30",
+    "last_fail_date": "2026-11-30"
+  }
+}
