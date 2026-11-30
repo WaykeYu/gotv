@@ -2,13 +2,5 @@
   "js/低端影视.js": {
     "first_fail_date": "2026-11-30",
     "last_fail_date": "2026-11-30"
-  },
-  "js/s/雪糕影视.json": {
-    "first_fail_date": "2026-11-30",
-    "last_fail_date": "2026-11-30"
-  },
-  "js/xiaosa/XBPQ/雪糕影视.json": {
-    "first_fail_date": "2026-11-30",
-    "last_fail_date": "2026-11-30"
   }
 }
