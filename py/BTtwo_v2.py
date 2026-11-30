@@ -14,7 +14,8 @@ class Spider(Spider):
         return "两个BT"
 
     def init(self, extend=""):
-        self.host = "https://www.bttwoo.com"
+        # 支持通过 extend 传入最新主站域名，避免网站换域名时需改代码
+        self.host = extend.rstrip('/') if extend and extend.startswith('http') else "https://www.bttwoo.com"
         self.headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
@@ -22,7 +23,6 @@ class Spider(Spider):
             'Connection': 'keep-alive',
             'Referer': self.host + '/'
         }
-        # 统一管理分类定义，避免重复硬编码
         self.classes = [
             {'type_id': 'movie_bt_tags/xiju', 'type_name': '喜剧'},
             {'type_id': 'movie_bt_tags/aiqing', 'type_name': '爱情'},
@@ -54,7 +54,15 @@ class Spider(Spider):
         }
         try:
             rsp = self.fetch(self.host, headers=self.headers)
+            if not rsp or not rsp.text:
+                self.log("首页请求返回空内容")
+                return result
+
             doc = self.html(rsp.text)
+            if doc is None:
+                self.log("首页HTML解析失败")
+                return result
+
             result['list'] = self._get_videos(doc, limit=50)
         except Exception as e:
             self.log(f"首页获取出错: {e}")
@@ -81,6 +89,9 @@ class Spider(Spider):
             self.log(f"分类请求: tid={tid}, pg={pg}, url={url}")
 
             rsp = self.fetch(url, headers=self.headers)
+            if not rsp or not rsp.text:
+                return {'list': []}
+
             doc = self.html(rsp.text)
             videos = self._get_videos(doc, limit=20)
 
@@ -96,7 +107,7 @@ class Spider(Spider):
             return {'list': []}
 
     def searchContent(self, key, quick, pg="1"):
-        """搜索功能 - 移除耗时的详情页二次请求"""
+        """搜索功能 - 适配新版卡片结构"""
         try:
             search_url = f"{self.host}/xssssearch?q={urllib.parse.quote(key)}"
             if pg and str(pg) != "1":
@@ -104,18 +115,16 @@ class Spider(Spider):
 
             self.log(f"搜索URL: {search_url}")
             rsp = self.fetch(search_url, headers=self.headers)
+            if not rsp or not rsp.text:
+                return {'list': []}
+
             doc = self.html(rsp.text)
+            raw_videos = self._get_videos(doc)
 
             videos = []
-            seen_ids = set()
-            elements = doc.xpath('//li[.//a[contains(@href,"/movie/")]]')
-
-            for elem in elements:
-                video = self._extract_video_info(elem)
-                if video and video['vod_id'] not in seen_ids:
-                    if self._is_relevant_search_result(video['vod_name'], key):
-                        videos.append(video)
-                        seen_ids.add(video['vod_id'])
+            for video in raw_videos:
+                if self._is_relevant_search_result(video['vod_name'], key):
+                    videos.append(video)
 
             self.log(f"最终搜索结果: {len(videos)} 个视频")
             return {'list': videos}
@@ -124,15 +133,17 @@ class Spider(Spider):
             return {'list': []}
 
     def detailContent(self, ids):
-        """详情页面"""
+        """详情页面 - 路径同步更新为 /play/{vid}"""
         if not ids:
             return {'list': []}
         try:
             vid = ids[0]
-            detail_url = f"{self.host}/movie/{vid}.html"
+            detail_url = f"{self.host}/play/{vid}"
             rsp = self.fetch(detail_url, headers=self.headers)
-            doc = self.html(rsp.text)
+            if not rsp or not rsp.text:
+                return {'list': []}
 
+            doc = self.html(rsp.text)
             video_info = self._get_detail(doc, vid)
             return {'list': [video_info]} if video_info else {'list': []}
         except Exception as e:
@@ -141,12 +152,19 @@ class Spider(Spider):
 
     def playerContent(self, flag, id, vipFlags):
         """播放链接"""
-        play_url = f"{self.host}/v_play/{id}.html"
+        # 兼容完整URL或播放ID
+        if id.startswith('http'):
+            play_url = id
+        elif id.startswith('/'):
+            play_url = self.host + id
+        else:
+            play_url = f"{self.host}/v_play/{id}.html"
+
         try:
             decoded_id = base64.b64decode(id).decode('utf-8')
             self.log(f"解码播放ID: {decoded_id} -> {play_url}")
         except Exception:
-            self.log(f"播放ID非Base64或解码失败: {id}")
+            self.log(f"播放链接: {play_url}")
 
         return {'parse': 1, 'playUrl': '', 'url': play_url}
 
@@ -186,7 +204,6 @@ class Spider(Spider):
         url = f"{self.host}/{tid.lstrip('/')}"
         query = {}
 
-        # 若网站后端支持 query 参数筛选，可在此附加；若仅支持单路径标签，则视情况调整
         if params.get('area'):
             query['area'] = params['area']
         if params.get('year'):
@@ -201,13 +218,18 @@ class Spider(Spider):
         return url
 
     def _get_videos(self, doc, limit=None):
-        """获取视频列表"""
+        """适配新版 Tailwind CSS 结构获取视频列表"""
+        if doc is None:
+            return []
         videos = []
         seen_ids = set()
 
+        # 优先定位包含 /play/ 链接与 h3 标题的卡片，向上追溯两层父节点以包含封面图
         selectors = [
-            '//li[.//a[contains(@href,"/movie/")]]',
-            '//div[contains(@class,"item")]//li[.//a[contains(@href,"/movie/")]]'
+            '//a[contains(@href,"/play/") and .//h3]/../..',
+            '//div[.//a[contains(@href,"/play/")] and .//h3]',
+            '//li[.//a[contains(@href,"/play/")]]',
+            '//li[.//a[contains(@href,"/movie/")]]'
         ]
 
         for selector in selectors:
@@ -220,28 +242,32 @@ class Spider(Spider):
                         seen_ids.add(video['vod_id'])
                         if limit and len(videos) >= limit:
                             return videos
-                break
+                if videos:
+                    break
 
         return videos
 
     def _extract_video_info(self, element):
-        """提取单条视频卡片信息"""
+        """提取单条视频卡片信息（兼容新版 /play/ 与旧版 /movie/）"""
         try:
-            links = element.xpath('.//a[contains(@href,"/movie/")]/@href')
+            links = element.xpath('.//a[contains(@href,"/play/") or contains(@href,"/movie/")]/@href')
             if not links:
                 return None
 
-            vod_id = self.regStr(r'/movie/(\d+)\.html', links[0])
+            link = links[0]
+            vod_id = self.regStr(r'/play/([a-zA-Z0-9_-]+)', link)
+            if not vod_id:
+                vod_id = self.regStr(r'/movie/(\d+)\.html', link)
             if not vod_id:
                 return None
 
-            title_selectors = [
-                './/h3/a/text()',
+            title = self._extract_first_text(element, [
                 './/h3/text()',
+                './/h3/a/text()',
+                './/a[contains(@href,"/play/")]/@title',
                 './/a/@title',
-                './/a/text()'
-            ]
-            title = self._extract_first_text(element, title_selectors, min_len=2)
+                './/img/@alt'
+            ], min_len=1)
             if not title:
                 return None
 
@@ -251,14 +277,24 @@ class Spider(Spider):
                 './/img/@src'
             ])
 
-            remarks = self._extract_first_text(element, [
-                './/span[contains(@class,"rating")]/text()',
-                './/div[contains(@class,"rating")]/text()',
-                './/span[contains(@class,"status")]/text()',
-                './/div[contains(@class,"status")]/text()',
-                './/span[contains(text(),"集")]/text()',
-                './/span[contains(text(),"1080p")]/text()',
-                './/span[contains(text(),"HD")]/text()'
+            # 提取新版绿色评分或旧版备注
+            rating = self._extract_first_text(element, [
+                './/span[contains(@class,"text-green-500")]/text()'
+            ])
+            if rating:
+                remarks = f"评分 {rating}"
+            else:
+                remarks = self._extract_first_text(element, [
+                    './/span[contains(@class,"rating")]/text()',
+                    './/span[contains(@class,"status")]/text()',
+                    './/span[contains(text(),"集")]/text()',
+                    './/span[contains(text(),"1080p")]/text()',
+                    './/span[contains(text(),"HD")]/text()'
+                ])
+
+            # 提取年份
+            year = self._extract_first_text(element, [
+                './/div[contains(@class,"items-center")]/span[contains(@class,"text-gray-400")]/text()'
             ])
 
             return {
@@ -266,7 +302,7 @@ class Spider(Spider):
                 'vod_name': title,
                 'vod_pic': pic,
                 'vod_remarks': remarks,
-                'vod_year': ''
+                'vod_year': year
             }
         except Exception as e:
             self.log(f"提取视频信息出错: {e}")
@@ -307,7 +343,6 @@ class Spider(Spider):
         if key_lower in title_lower:
             return True
 
-        # 短关键词（<=2字）必须直接包含，避免误匹配
         if len(key_lower) <= 2:
             return False
 
@@ -320,6 +355,8 @@ class Spider(Spider):
 
     def _get_detail(self, doc, vod_id):
         """获取详情页信息"""
+        if doc is None:
+            return None
         try:
             title = self._extract_first_text(doc, ['//h1/text()', '//h2/text()', '//title/text()'])
 
@@ -327,14 +364,16 @@ class Spider(Spider):
                 '//div[contains(@class,"dyimg")]//img/@src',
                 '//img[contains(@class,"poster")]/@data-original',
                 '//img[contains(@class,"poster")]/@src',
-                '//div[contains(@class,"poster")]//img/@src'
+                '//div[contains(@class,"poster")]//img/@src',
+                '//img[contains(@class,"object-cover")]/@src'
             ])
 
             desc = ''
             for selector in [
                 '//div[contains(@class,"yp_context")]//text()',
                 '//div[contains(@class,"intro")]//text()',
-                '//div[contains(@class,"description")]//text()'
+                '//div[contains(@class,"description")]//text()',
+                '//p[contains(@class,"text-gray-400")]//text()'
             ]:
                 parts = [d.strip() for d in doc.xpath(selector) if d and d.strip()]
                 if parts:
@@ -368,7 +407,8 @@ class Spider(Spider):
         selectors = [
             f'//li[contains(.,"{field_name}")]/a/text()',
             f'//li[contains(text(),"{field_name}")]/text()',
-            f'//span[contains(text(),"{field_name}")]/following-sibling::text()'
+            f'//span[contains(text(),"{field_name}")]/following-sibling::text()',
+            f'//div[contains(text(),"{field_name}")]/following-sibling::div//text()'
         ]
         for selector in selectors:
             items = [x.strip() for x in doc.xpath(selector) if x and x.strip()]
