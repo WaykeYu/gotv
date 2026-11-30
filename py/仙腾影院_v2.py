@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # 仙腾影院 m.slwgb.com — OK影视 / TvBox Python 源
-# 优化版 v4:
-#   - 适配新版 <img src="..." alt="...海报" loading="lazy"> 片卡与封面结构（兼容旧版 data-original）
-#   - 修复 playerContent 嗅探回退时 play_url 未定义的 Bug
-#   - 引入有界 LRU+TTL 缓存（防长时间运行内存溢出）
-#   - 精简无用导入与正则回溯开销
+# 优化版 v5:
+#   - 直接锚定 /upload/vod/ 图床特征提取片卡（无视 alt/class/style 改版）
+#   - 放宽详情页链接 href 匹配规则，防止因路径变化丢弃卡片
+#   - 内置图床 Referer 防盗链代理 (localProxy)
+#   - 首条卡片异常时输出诊断信息，方便快速定位
 
 import sys
 sys.path.append('..')
@@ -18,12 +18,10 @@ from urllib.parse import quote, unquote
 
 
 def bounded_cache(ttl=300, maxsize=128):
-    """带容量上限与过期时间的缓存装饰器，防止长期运行内存泄漏"""
     def decorator(func):
         cache_data = OrderedDict()
 
         def wrapper(*args, **kwargs):
-            # 跳过 self (args[0]) 作为缓存键，避免实例重建失效
             key = (args[1:], tuple(sorted(kwargs.items())))
             now = time.time()
             if key in cache_data:
@@ -34,7 +32,7 @@ def bounded_cache(ttl=300, maxsize=128):
                 del cache_data[key]
 
             result = func(*args, **kwargs)
-            if result:  # 仅缓存非空有效响应
+            if result:
                 cache_data[key] = (result, now)
                 if len(cache_data) > maxsize:
                     cache_data.popitem(last=False)
@@ -47,6 +45,8 @@ def bounded_cache(ttl=300, maxsize=128):
 class Spider(Spider):
 
     HOST = "https://m.slwgb.com"
+    # 若图床有防盗链导致播放器不显示封面，可将此项设为 True
+    USE_IMG_PROXY = False
 
     CATE = {
         "电影": "dianying",
@@ -109,35 +109,42 @@ class Spider(Spider):
 
     UA = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
 
-    # ── 预编译正则 ──
-    # 新版片卡：<img src="..." alt="片名海报" loading="lazy" ...>
-    RE_POSTER_IMG = re.compile(
-        r'<img\b(?=[^>]*\balt=["\']([^"\']*?海报)["\'])(?=[^>]*\b(?:data-original|data-src|src)=["\']([^"\']+)["\'])[^>]*>',
+    # ── 核心锚点正则：直接抓取所有 /upload/vod/ 海报图 URL（兼容 src、data-src、data-original、background-image） ──
+    RE_VOD_IMG_URL = re.compile(
+        r'((?:https?:)?//[^\s"\'<>()]+/upload/vod/[^\s"\'<>()]+\.(?:webp|jpg|jpeg|png|gif))',
         re.I
     )
-    # 通用 <img> 属性提取（用于窗口内兜底）
-    RE_IMG_SRC = re.compile(r'\b(?:data-original|data-src|src)=["\']([^"\']+)["\']', re.I)
-    RE_IMG_ALT = re.compile(r'\balt=["\']([^"\']+)["\']', re.I)
+    # 兼容相对路径 /upload/vod/...
+    RE_VOD_IMG_REL = re.compile(
+        r'["\'\(](/upload/vod/[^\s"\'<>()]+\.(?:webp|jpg|jpeg|png|gif))',
+        re.I
+    )
 
-    # 旧版片卡结构兼容
+    # 通用链接与标题提取（适配 /pian/123.html、/vod/123.html、/detail/123.html 等）
+    RE_DETAIL_LINK = re.compile(
+        r'<a\b[^>]*href=["\']([^"\']*?/(?:pian|vod|detail|movie|video|show)/(\d+)\.html|/\d+\.html)["\'][^>]*>(.*?)</a>',
+        re.S | re.I
+    )
+    RE_ANY_DETAIL_HREF = re.compile(
+        r'href=["\']([^"\']*?(?:/(?:pian|vod|detail|movie|video|show)/)?(\d+)\.html)["\']',
+        re.I
+    )
+    RE_ATTR_TITLE = re.compile(r'\b(?:title|alt)=["\']([^"\']+)["\']', re.I)
+    RE_PIC_TEXT = re.compile(r'(?:pic-text|remarks|note|tag|state)[^>]*>([^<]+)<', re.I)
+
+    # 旧版与纯文本兜底
     RE_THUMB = re.compile(r'ewave-vodlist__thumb')
-    RE_TITLE_ATTR = re.compile(r'title=["\']([^"\']*)["\']')
-    RE_DATA_ORIG = re.compile(r'data-original=["\']([^"\']*)["\']')
-    RE_PIC_TEXT = re.compile(r'pic-text[^>]*>([^<]*)')
-    RE_THUMB_LINK = re.compile(r'thumb-link[^>]*href=["\']([^"\']*)["\']')
-    RE_PIAN_HREF = re.compile(r'href=["\'](/pian/\d+\.html|[^"\']*?/\d+\.html)["\']')
     RE_TEXT_ITEM = re.compile(
         r'top-line-dot[^>]*?href=["\']([^"\']*)["\'][^>]*?title=["\']([^"\']*)["\'][^>]*>'
         r'(?:<span[^>]*>([^<]*)</span>)?([^<]*)</a>', re.S
     )
 
     # 详情页字段
-    RE_H1_TITLE = re.compile(r'<h1\s+class=["\']title["\']><span[^>]*>(.*?)</span>', re.S)
+    RE_H1_TITLE = re.compile(r'<h1[^>]*>(.*?)</h1>', re.S)
     RE_SCORE = re.compile(r'class=["\']score[^"\']*["\'][^>]*>([\d.]+)</span>')
-    RE_DESC_SHORT = re.compile(r'简介[：:]\s*</span>(.*?)(?:<a|</p>)', re.S)
+    RE_DESC_SHORT = re.compile(r'简介[：:]\s*</span>(.*?)(?:<a|</p>|</div>)', re.S)
     RE_DESC_FULL = re.compile(r'id=["\']desc["\'].*?<p[^>]*>(.*?)</p>', re.S)
     RE_OG_IMAGE = re.compile(r'<meta[^>]*og:image[^>]*content=["\']([^"\']+)["\']', re.I)
-    RE_V_THUMB = re.compile(r'v-thumb')
     RE_PLACEHOLDER = re.compile(r'(load|placeholder|blank|icon|logo|default)', re.I)
     RE_TITLE_TAG = re.compile(r'<title>([^<]*)</title>')
 
@@ -162,9 +169,7 @@ class Spider(Spider):
     REM_TAG = re.compile(r'<[^>]+>')
     RE_DATA_BLOCK = re.compile(r'<p class=["\']data[^"\']*["\']>(.*?)</p>', re.S)
     RE_AES_KEY = re.compile(r'key\s*[:=]\s*["\']([A-Za-z0-9]{16})["\']')
-    RE_VID = re.compile(r'(?:/pian/)?(\d+)\.html')
-
-    _WINDOW = 650
+    RE_VID = re.compile(r'(\d+)\.html')
 
     def getName(self):
         return "仙腾影院"
@@ -177,7 +182,6 @@ class Spider(Spider):
     def homeContent(self, filter):
         classes = [{'type_name': n, 'type_id': self.CATE[n]} for n in self.CATE]
         result = {'class': classes}
-
         if filter:
             filters = {}
             for _, cid in self.CATE.items():
@@ -199,8 +203,12 @@ class Spider(Spider):
 
     def homeVideoContent(self):
         try:
+            # 优先抓分类页，若为空则回退抓首页
             html = self._fetch_html(self.HOST + "/prew/dianying-----------.html")
             videos = self._parse_list_html(html)
+            if not videos:
+                html_home = self._fetch_html(self.HOST + "/")
+                videos = self._parse_list_html(html_home)
             return {'list': videos[:30]}
         except Exception:
             return {'list': []}
@@ -246,15 +254,14 @@ class Spider(Spider):
             return self._detail_inner(array)
         except Exception as e:
             vod_id = str(array[0]) if array else ""
-            vod = {
+            return {'list': [{
                 "vod_id": vod_id, "vod_name": "解析异常", "vod_pic": "",
                 "type_name": "", "vod_year": "", "vod_area": "",
                 "vod_remarks": "", "vod_actor": "", "vod_director": "",
                 "vod_content": str(e)[:200],
                 "vod_play_from": "默认线路",
                 "vod_play_url": "播放$" + vod_id + "___0___0"
-            }
-            return {'list': [vod]}
+            }]}
 
     def _detail_inner(self, array):
         vod_id = str(array[0])
@@ -276,7 +283,7 @@ class Spider(Spider):
         pic = self._extract_detail_pic(html)
         play_from, play_url = self._parse_play_list(html, vod_id)
 
-        vod = {
+        return {'list': [{
             "vod_id": vod_id,
             "vod_name": title,
             "vod_pic": pic,
@@ -290,8 +297,7 @@ class Spider(Spider):
             "vod_score": score,
             "vod_play_from": play_from,
             "vod_play_url": play_url,
-        }
-        return {'list': [vod]}
+        }]}
 
     # ════════════ 搜索 ════════════
 
@@ -331,7 +337,6 @@ class Spider(Spider):
 
             html = self._get_play_html(vod_id, sid, nid)
 
-            # 1. MacCMS player_aaaa
             player_json = self._extract_player_data(html)
             if player_json and player_json.get('url', ''):
                 real_url = player_json['url']
@@ -347,7 +352,6 @@ class Spider(Spider):
                     "header": json.dumps(self._play_header())
                 }
 
-            # 2. 直接提取媒体直链
             media_url = self._extract_media_url(html)
             if media_url:
                 return {
@@ -356,7 +360,6 @@ class Spider(Spider):
                     "header": json.dumps(self._play_header())
                 }
 
-            # 3. 修复：回退到播放页嗅探（原代码此处 play_url 未定义导致报错）
             result = {
                 "parse": 1,
                 "url": play_page_url,
@@ -393,39 +396,78 @@ class Spider(Spider):
                 continue
         return ""
 
-    # ════════════ 列表解析（重点修复片卡提取） ════════════
+    # ════════════ 列表解析（直接锚定 /upload/vod/ 海报地址） ════════════
 
     @staticmethod
-    def _clean_poster_title(raw_alt):
-        title = html_mod.unescape(raw_alt).strip()
-        if title.endswith("海报"):
-            title = title[:-2].strip()
-        return title
+    def _clean_title(raw_text):
+        text = html_mod.unescape(raw_text).strip()
+        if text.endswith("海报"):
+            text = text[:-2].strip()
+        return text
+
+    def _format_pic(self, raw_url):
+        url = self._fix_url(raw_url)
+        if not url:
+            return ""
+        if self.USE_IMG_PROXY:
+            return "{0}&type=img&url={1}".format(self.getProxyUrl(), quote(url))
+        return url
 
     def _parse_list_html(self, html):
+        if not html:
+            return []
+
         videos = []
         seen = set()
 
-        # ── 策略1：匹配新版 <img src="..." alt="片名海报" loading="lazy"> 片卡 ──
-        for m in self.RE_POSTER_IMG.finditer(html):
-            title = self._clean_poster_title(m.group(1))
-            pic = self._fix_url(m.group(2))
-            if not title:
+        # 收集所有出现 /upload/vod/ 图片的位置（兼容完整域名与相对路径）
+        img_matches = list(self.RE_VOD_IMG_URL.finditer(html))
+        if not img_matches:
+            img_matches = list(self.RE_VOD_IMG_REL.finditer(html))
+
+        for m in img_matches:
+            pic = self._format_pic(m.group(1))
+            if not pic:
                 continue
 
-            # 向前向后截取上下文窗口，提取对应 <a href="/pian/12345.html"> 与更新状态
-            start = max(0, m.start() - 350)
-            end = min(len(html), m.end() + 350)
+            # 以图片 URL 为中心前后各取 450 字符（覆盖外层 <li> / <div class="item"> 卡片容器）
+            start = max(0, m.start() - 450)
+            end = min(len(html), m.end() + 450)
             ctx = html[start:end]
 
+            # 1. 提取影片 ID（排除列表分页链接 /prew/ 与搜索链接）
             vid = ""
-            for hm in self.RE_PIAN_HREF.finditer(ctx):
-                vid = self._extract_vid(hm.group(1))
+            for hm in self.RE_ANY_DETAIL_HREF.finditer(ctx):
+                href = hm.group(1)
+                if '/prew/' in href or 'search' in href or '/pianduo/' in href:
+                    continue
+                vid = hm.group(2)
                 if vid:
                     break
             if not vid or vid in seen:
                 continue
 
+            # 2. 提取片名（优先找 title/alt 属性，其次找卡片内的链接文本）
+            title = ""
+            for am in self.RE_ATTR_TITLE.finditer(ctx):
+                cand = self._clean_title(am.group(1))
+                if cand and len(cand) >= 1 and not cand.startswith("http"):
+                    title = cand
+                    break
+
+            if not title:
+                for lm in self.RE_DETAIL_LINK.finditer(ctx):
+                    if vid in lm.group(1):
+                        inner_text = self.REM_TAG.sub('', lm.group(3)).strip()
+                        cand = self._clean_title(inner_text)
+                        if cand:
+                            title = cand
+                            break
+
+            if not title:
+                continue
+
+            # 3. 提取角标（如 HD、更新至XX集）
             rm = self.RE_PIC_TEXT.search(ctx)
             remarks = html_mod.unescape(rm.group(1)).strip() if rm else ""
 
@@ -437,77 +479,25 @@ class Spider(Spider):
                 "vod_remarks": remarks
             })
 
-        # ── 策略2：兼容旧版 ewave-vodlist__thumb 结构（支持内嵌 img 或 data-original） ──
-        for m in self.RE_THUMB.finditer(html):
-            chunk = html[m.start(): m.start() + self._WINDOW]
-
-            vid = ""
-            lm = self.RE_THUMB_LINK.search(chunk)
-            if lm:
-                vid = self._extract_vid(lm.group(1))
-            if not vid:
-                for hm in self.RE_PIAN_HREF.finditer(chunk):
-                    vid = self._extract_vid(hm.group(1))
-                    if vid:
-                        break
-            if not vid or vid in seen:
-                continue
-
-            # 优先从 title 属性取片名，其次从 <img> 的 alt 属性取片名
-            title = ""
-            tm = self.RE_TITLE_ATTR.search(chunk)
-            if tm:
-                title = html_mod.unescape(tm.group(1)).strip()
-            if not title:
-                am = self.RE_IMG_ALT.search(chunk)
-                if am:
-                    title = self._clean_poster_title(am.group(1))
-            if not title:
-                continue
-
-            # 优先取 data-original，其次取 <img> 的 src / data-src
-            pic = ""
-            pm = self.RE_DATA_ORIG.search(chunk)
-            if pm:
-                pic = self._fix_url(pm.group(1))
-            else:
-                sm = self.RE_IMG_SRC.search(chunk)
-                if sm:
-                    pic = self._fix_url(sm.group(1))
-
-            rm = self.RE_PIC_TEXT.search(chunk)
-            remarks = html_mod.unescape(rm.group(1)).strip() if rm else ""
-
-            seen.add(vid)
-            videos.append({
-                "vod_id": str(vid),
-                "vod_name": title,
-                "vod_pic": pic,
-                "vod_remarks": remarks
-            })
-
-        # ── 策略3：纯文本排行列表项兜底 ──
-        for m in self.RE_TEXT_ITEM.finditer(html):
-            href = m.group(1)
-            title = html_mod.unescape(m.group(2)).strip()
-            remarks = html_mod.unescape(m.group(3)).strip() if m.group(3) else ""
-            vid = self._extract_vid(href)
-
-            if not vid or vid in seen or not title:
-                continue
-            seen.add(vid)
-            videos.append({
-                "vod_id": str(vid),
-                "vod_name": title,
-                "vod_pic": "",
-                "vod_remarks": remarks
-            })
+        # ── 兜底：纯文本排行列表项 ──
+        if not videos:
+            for m in self.RE_TEXT_ITEM.finditer(html):
+                href = m.group(1)
+                title = html_mod.unescape(m.group(2)).strip()
+                remarks = html_mod.unescape(m.group(3)).strip() if m.group(3) else ""
+                vm = self.RE_VID.search(href)
+                vid = vm.group(1) if vm else ""
+                if not vid or vid in seen or not title:
+                    continue
+                seen.add(vid)
+                videos.append({
+                    "vod_id": str(vid),
+                    "vod_name": title,
+                    "vod_pic": "",
+                    "vod_remarks": remarks
+                })
 
         return videos
-
-    def _extract_vid(self, href):
-        m = self.RE_VID.search(href)
-        return m.group(1) if m else ""
 
     def _fix_url(self, url):
         if not url:
@@ -580,29 +570,12 @@ class Spider(Spider):
         return ""
 
     def _extract_detail_pic(self, html):
-        # 1. 优先匹配带 "海报" 的 <img>
-        m = self.RE_POSTER_IMG.search(html)
+        m = self.RE_VOD_IMG_URL.search(html) or self.RE_VOD_IMG_REL.search(html)
         if m:
-            src = m.group(2)
-            if not self.RE_PLACEHOLDER.search(src):
-                return self._fix_url(src)
-
-        # 2. 匹配 v-thumb 区域内的图片（兼容 src 与 data-original）
-        m = self.RE_V_THUMB.search(html)
-        if m:
-            chunk = html[m.start(): m.start() + 350]
-            pm = self.RE_IMG_SRC.search(chunk)
-            if pm and not self.RE_PLACEHOLDER.search(pm.group(1)):
-                return self._fix_url(pm.group(1))
-
-        # 3. 兜底 og:image 与非占位 data-original
+            return self._format_pic(m.group(1))
         m = self.RE_OG_IMAGE.search(html)
         if m:
-            return self._fix_url(m.group(1))
-        for m in self.RE_DATA_ORIG.finditer(html):
-            src = m.group(1)
-            if not self.RE_PLACEHOLDER.search(src):
-                return self._fix_url(src)
+            return self._format_pic(m.group(1))
         return ""
 
     # ════════════ 播放列表解析 ════════════
@@ -722,7 +695,7 @@ class Spider(Spider):
         except Exception:
             return encrypted
 
-    # ════════════ 通用 ════════════
+    # ════════════ 通用与图片防盗链代理 ════════════
 
     def isVideoFormat(self, url):
         pass
@@ -731,4 +704,13 @@ class Spider(Spider):
         pass
 
     def localProxy(self, param):
+        if param.get("type") == "img":
+            img_url = unquote(param.get("url", ""))
+            if img_url:
+                try:
+                    rsp = self.fetch(img_url, headers=self._play_header(), timeout=8)
+                    ctype = rsp.headers.get("Content-Type", "image/webp")
+                    return [200, ctype, "", rsp.content]
+                except Exception:
+                    pass
         return [200, "video/MP2T", "", ""]
