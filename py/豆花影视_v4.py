@@ -1,7 +1,7 @@
 # coding=utf-8
 """
 豆花影视 (dhvideo.cc) 爬虫
-适配影视仓 / OK影视 / TVBox 等空壳影视APP
+适配影视仓 / OK影视 / TVBox / 修狗TV 等空壳影视APP
 
 接口规范：
 - homeContent(filter)                   → {"class":[...], "filters":{...}}
@@ -142,10 +142,10 @@ class Spider(Spider):
             "header": json.dumps(header, ensure_ascii=False),
         }
 
-    # ==================== 列表解析（基于链接聚合，确保不漏片卡） ====================
+    # ==================== 列表解析 ====================
 
     def _normalize_detail_id(self, href):
-        """将详情页链接标准化为 vod_id"""
+        """将详情页链接标准化为 vod_id（保留相对路径如 movie/xxx 或 tv/xxx）"""
         if not href:
             return ''
         parsed = urllib.parse.urlparse(href.strip())
@@ -170,7 +170,6 @@ class Spider(Spider):
 
     def _find_card_box(self, links):
         """根据同一影片的一组 <a> 标签，向上精准定位该影片的独立卡片节点"""
-        # 优先取包含 <img> 的那个链接作为基准
         anchor = links[0]
         for lk in links:
             if lk.xpath('.//img'):
@@ -183,13 +182,11 @@ class Spider(Spider):
             parent = curr.getparent()
             if parent is None or parent.tag in ('body', 'html', 'main', 'section', 'ul'):
                 break
-            # 检查父节点下包含多少个“不同”的 vod_id
             vids = set()
             for a in parent.xpath('.//a[@href]'):
                 vid = self._normalize_detail_id(a.get('href', ''))
                 if vid:
                     vids.add(vid)
-            # 超过 1 个不同影片，说明上一层就是单张卡片的边界
             if len(vids) > 1:
                 return best
             best = parent
@@ -205,7 +202,6 @@ class Spider(Spider):
             if root is None:
                 return []
 
-            # 排除顶部导航与页脚区域的链接
             all_links = root.xpath(
                 '//a[@href and not(ancestor::header) and not(ancestor::nav) and not(ancestor::footer)]'
             )
@@ -226,7 +222,6 @@ class Spider(Spider):
                 links = grouped[vid]
                 card = self._find_card_box(links)
 
-                # 1. 提取封面图（先查卡片容器，再查所有关联链接）
                 vod_pic = self._extract_img_url(card)
                 if not vod_pic:
                     for lk in links:
@@ -234,7 +229,6 @@ class Spider(Spider):
                         if vod_pic:
                             break
 
-                # 2. 提取片名（标题标签 → 无图链接文本 → 图片 alt → title 属性）
                 vod_name = ''
                 for tag_xpath in ('.//h3//text()', './/h2//text()', './/h4//text()'):
                     nodes = card.xpath(tag_xpath)
@@ -268,7 +262,6 @@ class Spider(Spider):
                 if not vod_name:
                     continue
 
-                # 3. 提取备注/角标（更新至XX集、HD、评分等）
                 vod_remarks = ''
                 for badge_xpath in (
                     './/span[contains(@class, "bg-black")]//text()',
@@ -280,7 +273,6 @@ class Spider(Spider):
                         if vod_remarks:
                             break
 
-                # 4. 提取类型与年份
                 type_nodes = card.xpath('.//div[contains(@class, "truncate")]//text()')
                 vod_type = ''.join(type_nodes).strip() if type_nodes else ''
 
@@ -458,7 +450,7 @@ class Spider(Spider):
     # ==================== 分类接口 ====================
 
     def categoryContent(self, tid, pg, filter, extend):
-        """分类内容列表（若首次为空则自动刷新会话并重试）"""
+        """分类内容列表"""
         try:
             if isinstance(extend, str) and extend:
                 try:
@@ -504,22 +496,33 @@ class Spider(Spider):
     # ==================== 详情接口 ====================
 
     def _fetch_detail_html(self, vod_id):
-        """单次请求获取详情页 HTML"""
-        clean_id = vod_id.strip('/')
-        if '/' in clean_id:
-            return self._get(f"{self.host}/{clean_id}.html?sion_id={self.sion_id}")
+        """获取详情页 HTML（兼容带路径 vod_id 与纯 ID）"""
+        clean_id = str(vod_id).strip('/')
+        if clean_id.endswith('.html'):
+            clean_id = clean_id[:-5]
 
+        # 1. 若 vod_id 已自带路径（例如 movie/xxx 或 tv/xxx），直接请求
+        if '/' in clean_id:
+            url = f"{self.host}/{clean_id}.html?sion_id={self.sion_id}"
+            html = self._get(url)
+            if html and '<h1' in html:
+                return html
+
+        # 2. 否则提取末尾纯 ID 依次尝试 movie / tv
+        pure_id = clean_id.split('/')[-1]
         for prefix in ('movie', 'tv'):
-            url = f"{self.host}/{prefix}/{clean_id}.html?sion_id={self.sion_id}"
+            url = f"{self.host}/{prefix}/{pure_id}.html?sion_id={self.sion_id}"
             try:
-                r = self.session.get(url, timeout=15, allow_redirects=False)
+                r = self.session.get(url, timeout=15, allow_redirects=True)
                 if r.status_code == 200:
                     r.encoding = 'utf-8'
+                    self._sync_sion_id(r.url)
+                    self._sync_sion_id(r.text)
                     if '<h1' in r.text:
                         return r.text
             except Exception:
                 continue
-        return self._get(f"{self.host}/movie/{clean_id}.html?sion_id={self.sion_id}")
+        return self._get(f"{self.host}/movie/{pure_id}.html?sion_id={self.sion_id}")
 
     def detailContent(self, ids):
         """获取视频详情"""
@@ -629,28 +632,57 @@ class Spider(Spider):
 
     # ==================== 播放接口 ====================
 
+    def _decode_js_escapes(self, raw_str):
+        """解码 JS 字符串中的双重/单层转义"""
+        s = re.sub(
+            r'\\\\u([0-9a-fA-F]{4})',
+            lambda mm: chr(int(mm.group(1), 16)),
+            raw_str,
+        )
+        s = re.sub(
+            r'\\u([0-9a-fA-F]{4})',
+            lambda mm: chr(int(mm.group(1), 16)),
+            s,
+        )
+        return s.replace('\\/', '/')
+
     def _extract_aa_url(self, html):
-        """从播放页 xg_video_player_doc.aa 提取真实视频 URL"""
+        """从播放页多种常见播放器配置结构中提取真实视频 URL"""
+        if not html:
+            return None
+
+        # 模式 1: aa: JSON.parse('...') 或 aa: JSON.parse("...")
         for pat in (
             r"aa\s*:\s*JSON\.parse\s*\(\s*'(\{.*?\})'\s*\)",
             r'aa\s*:\s*JSON\.parse\s*\(\s*"(\{.*?\})"\s*\)',
         ):
             m = re.search(pat, html, re.DOTALL)
-            if not m:
-                continue
-            aa_json = re.sub(
-                r'\\\\u([0-9a-fA-F]{4})',
-                lambda mm: chr(int(mm.group(1), 16)),
-                m.group(1),
-            )
-            aa_json = aa_json.replace('\\u0022', '"').replace('\\/', '/')
-            try:
-                aa_data = json.loads(aa_json)
-                url = (aa_data.get('url') or '').strip()
+            if m:
+                decoded = self._decode_js_escapes(m.group(1))
+                try:
+                    aa_data = json.loads(decoded)
+                    url = (aa_data.get('url') or '').strip()
+                    if url:
+                        return url
+                except Exception:
+                    pass
+
+        # 模式 2: xg_video_player_doc 内的直接对象字面量或 url 字段
+        doc_match = re.search(r'xg_video_player_doc\s*=\s*(\{.*?\});', html, re.DOTALL)
+        search_scope = doc_match.group(1) if doc_match else html
+        decoded_scope = self._decode_js_escapes(search_scope)
+
+        for pat in (
+            r'["\']?url["\']?\s*:\s*["\']((?:https?:)?//[^"\'\s<>]+|/api/[^"\'\s<>]+)["\']',
+            r'["\']((?:https?:)?//[^"\'\s<>]+\.m3u8[^"\'\s<>]*)["\']',
+            r'["\'](/api/m3u8[^"\'\s<>]*)["\']',
+        ):
+            m = re.search(pat, decoded_scope)
+            if m:
+                url = m.group(1).strip()
                 if url:
                     return url
-            except Exception:
-                continue
+
         return None
 
     def _resolve_play_url(self, url):
@@ -708,30 +740,41 @@ class Spider(Spider):
         return current
 
     def playerContent(self, flag, id, vipFlags):
-        """解析播放地址"""
+        """解析播放地址（确保绝不返回空地址导致播放器无日志报错）"""
+        play_url = ''
         try:
+            if not id:
+                return {"parse": 0, "playUrl": "", "url": ""}
+
             play_url = id if id.startswith('http') else self._fix_url(id)
             html = self._get(play_url)
 
+            # 1. 主路径：解析播放器配置字段中的真实地址
             real_url = self._extract_aa_url(html)
             if real_url:
                 resolved = self._resolve_play_url(real_url)
                 if resolved:
                     return self._build_play_result(resolved, parse=0)
 
-            m3u8_match = re.search(r'["\'](https?://[^"\'\s<>]+\.m3u8[^"\'\s<>]*)["\']', html)
+            # 2. 兜底1：直接匹配全文中的 m3u8 链接
+            decoded_html = self._decode_js_escapes(html)
+            m3u8_match = re.search(r'["\'](https?://[^"\'\s<>]+\.m3u8[^"\'\s<>]*)["\']', decoded_html)
             if m3u8_match:
                 return self._build_play_result(m3u8_match.group(1), parse=0)
 
+            # 3. 兜底2：直接匹配常见视频直链
             video_match = re.search(
                 r'["\'](https?://[^"\'\s<>]+\.(?:mp4|flv|ts|mkv)[^"\'\s<>]*)["\']',
-                html,
+                decoded_html,
             )
             if video_match:
                 return self._build_play_result(video_match.group(1), parse=0)
 
+            # 4. 最终兜底：交给修狗TV内置嗅探器解析播放页
             return self._build_play_result(play_url, parse=1, full_header=True)
         except Exception:
+            if play_url:
+                return self._build_play_result(play_url, parse=1, full_header=True)
             return {"parse": 0, "playUrl": "", "url": ""}
 
     # ==================== 搜索接口 ====================
