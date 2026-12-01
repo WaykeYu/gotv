@@ -1,7 +1,7 @@
 # coding=utf-8
 """
-豆花影视 (dhvideo.cc) 爬虫
-适配影视仓 / OK影视 / TVBox / 修狗TV 等空壳影视APP
+豆花电影网 (dhvideo.cc) 爬虫
+适配影视仓 / OK影视 / TVBox / 修狗TV / Yumilo 等空壳影视APP
 
 接口规范：
 - homeContent(filter)                   → {"class":[...], "filters":{...}}
@@ -35,7 +35,7 @@ class Spider(Spider):
     })
 
     def __init__(self):
-        self.name = "dhys"
+        self.name = "dhdyw"
         self.host = "https://dhvideo.cc"
         self.cdn = "https://pic2.tupian.click"
         self.sion_id = self.DEFAULT_SION_ID
@@ -56,7 +56,7 @@ class Spider(Spider):
         self.session = self._create_session()
 
     def _create_session(self):
-        """建立复用连接池并支持自动重试的 Session"""
+        """建立支持连接池复用与自动重试的 Session"""
         session = requests.Session()
         session.headers.update(self.header)
         retries = Retry(
@@ -65,7 +65,7 @@ class Spider(Spider):
             status_forcelist=(500, 502, 503, 504),
             allowed_methods=("GET", "POST"),
         )
-        adapter = HTTPAdapter(max_retries=retries, pool_connections=10, pool_maxsize=10)
+        adapter = HTTPAdapter(max_retries=retries, pool_connections=12, pool_maxsize=12)
         session.mount("http://", adapter)
         session.mount("https://", adapter)
         return session
@@ -77,16 +77,18 @@ class Spider(Spider):
         if extend and isinstance(extend, str) and extend.startswith('http'):
             self.host = extend.rstrip('/')
 
+    # ==================== 会话与 URL 构造 ====================
+
     def _sync_sion_id(self, text):
-        """持续从页面 HTML 或 URL 中同步最新 sion_id"""
+        """持续从页面源码或跳转链接同步最新 sion_id"""
         if not text:
             return
         m = re.search(r'sion_id=([0-9a-fA-F]{24})', text)
         if m:
             self.sion_id = m.group(1)
 
-    def _refresh_sion_id(self):
-        """当返回异常或空列表时，重新访问首页获取有效会话与 sion_id"""
+    def _refresh_session(self):
+        """刷新 Cookie 与最新 sion_id"""
         try:
             r = self.session.get(f"{self.host}/", timeout=15, allow_redirects=True, verify=False)
             r.encoding = 'utf-8'
@@ -97,7 +99,7 @@ class Spider(Spider):
             return ''
 
     def _get(self, url, params=None, allow_redirects=True, timeout=15):
-        """发送 GET 请求并持续同步 sion_id"""
+        """发送 GET 请求并同步 sion_id"""
         r = self.session.get(
             url,
             params=params,
@@ -111,7 +113,7 @@ class Spider(Spider):
         return r.text
 
     def _fix_url(self, url, base=None):
-        """修复相对 URL 为绝对 URL"""
+        """补全相对链接为绝对链接"""
         if not url:
             return ''
         url = url.strip()
@@ -122,7 +124,7 @@ class Spider(Spider):
         return url
 
     def _fix_pic(self, url):
-        """修复图片 URL，优先补全 CDN 域名"""
+        """补全封面图片地址"""
         if not url:
             return ''
         url = url.strip()
@@ -131,60 +133,17 @@ class Spider(Spider):
         return self._fix_url(url, base=self.cdn)
 
     def _build_url(self, path, **params):
-        """构建带最新 sion_id 的完整 URL"""
+        """构造带最新 sion_id 的查询链接"""
         qs = {"sion_id": self.sion_id}
         for k, v in params.items():
             if v is not None and v != "":
                 qs[k] = v
         return f"{self.host}/{path.lstrip('/')}?{urllib.parse.urlencode(qs)}"
 
-    def _get_proxy_base(self):
-        """兼容不同壳（影视仓/TVBox/修狗TV）的本地代理基础地址"""
-        if hasattr(self, 'getProxyUrl'):
-            try:
-                base = self.getProxyUrl()
-                if base:
-                    return base
-            except Exception:
-                pass
-        return f"http://127.0.0.1:9978/proxy?do=py&siteKey={urllib.parse.quote(self.name)}"
-
-    def _build_play_result(self, url, parse=0, full_header=False, referer=None):
-        """统一构造 playerContent 返回结构（HTTPS 媒体流走 localProxy 绕过证书校验）"""
-        ref = referer or f"{self.host}/"
-        if full_header:
-            header = dict(self.header)
-            header["Referer"] = ref
-        else:
-            header = {
-                "User-Agent": self.header["User-Agent"],
-                "Referer": ref,
-            }
-
-        if parse == 0 and url.startswith("https://"):
-            proxy_base = self._get_proxy_base()
-            sep = "&" if "?" in proxy_base else "?"
-            enc_url = urllib.parse.quote(url, safe="")
-            enc_ref = urllib.parse.quote(ref, safe="")
-            proxy_url = f"{proxy_base}{sep}type=m3u8&url={enc_url}&ref={enc_ref}"
-            return {
-                "parse": 0,
-                "playUrl": "",
-                "url": proxy_url,
-                "header": json.dumps(header, ensure_ascii=False),
-            }
-
-        return {
-            "parse": parse,
-            "playUrl": "",
-            "url": url,
-            "header": json.dumps(header, ensure_ascii=False),
-        }
-
-    # ==================== 列表解析 ====================
+    # ==================== 片卡解析（针对 group-hover / tupian.click 特征优化） ====================
 
     def _normalize_detail_id(self, href):
-        """将详情页链接标准化为 vod_id"""
+        """提取合法详情页路径作为 vod_id（如 movie/xxx 或 tv/xxx）"""
         if not href:
             return ''
         parsed = urllib.parse.urlparse(href.strip())
@@ -198,138 +157,162 @@ class Spider(Spider):
             return ''
         return slug_path
 
-    def _extract_img_url(self, elem):
-        """兼容所有常见懒加载属性提取有效封面图"""
-        for img in elem.xpath('.//img'):
-            for attr in ('src', 'data-src', 'data-original', 'data-lazy-src', 'data-echo'):
+    def _extract_card_pic(self, card):
+        """优先提取 <img src="https://pic2.tupian.click/img/id/..."> 封面图"""
+        for img in card.xpath('.//img'):
+            for attr in ('src', 'data-src', 'data-original', 'data-lazy-src'):
                 val = (img.get(attr) or '').strip()
                 if val and not val.startswith('data:'):
                     return self._fix_pic(val)
         return ''
 
-    def _find_card_box(self, links):
-        """根据同一影片的一组 <a> 标签，向上精准定位该影片的独立卡片节点"""
-        anchor = links[0]
-        for lk in links:
-            if lk.xpath('.//img'):
-                anchor = lk
-                break
-
-        curr = anchor
-        best = anchor
-        for _ in range(4):
+    def _locate_card_from_img(self, img):
+        """从封面 <img> 向上回溯至独立片卡容器（命中 class 含 group 或单一影片边界）"""
+        curr = img
+        best = None
+        for _ in range(5):
             parent = curr.getparent()
             if parent is None or parent.tag in ('body', 'html', 'main', 'section', 'ul'):
                 break
+
             vids = set()
             for a in parent.xpath('.//a[@href]'):
                 vid = self._normalize_detail_id(a.get('href', ''))
                 if vid:
                     vids.add(vid)
+
+            # 一旦出现超过 1 个不同影片链接，说明进入列表外层容器，停止并退回上一层
             if len(vids) > 1:
-                return best
-            best = parent
+                return best or curr
+
+            if len(vids) == 1:
+                best = parent
+                cls_tokens = (parent.get('class') or '').split()
+                if 'group' in cls_tokens:
+                    return parent
+
             curr = parent
         return best
 
+    def _parse_single_card(self, card):
+        """解析单张视频卡片字段"""
+        try:
+            vod_id = ''
+            detail_links = []
+            for a in card.xpath('.//a[@href]'):
+                vid = self._normalize_detail_id(a.get('href', ''))
+                if vid:
+                    vod_id = vid
+                    detail_links.append(a)
+            if not vod_id:
+                return None
+
+            # 1. 封面图
+            vod_pic = self._extract_card_pic(card)
+
+            # 2. 片名（优先 h3/h2 标题，其次无图链接文本，最后兜底 img alt 属性）
+            vod_name = ''
+            for tag_xpath in ('.//h3//text()', './/h2//text()', './/h4//text()'):
+                nodes = card.xpath(tag_xpath)
+                if nodes:
+                    vod_name = ''.join(nodes).strip()
+                    if vod_name:
+                        break
+
+            if not vod_name:
+                for lk in detail_links:
+                    if not lk.xpath('.//img'):
+                        txt = ''.join(lk.itertext()).strip()
+                        if txt:
+                            vod_name = txt
+                            break
+
+            if not vod_name:
+                for img in card.xpath('.//img[@alt]'):
+                    alt = (img.get('alt') or '').strip()
+                    if alt:
+                        vod_name = alt
+                        break
+
+            if not vod_name:
+                return None
+
+            # 3. 角标备注（更新至XX集 / HD / 评分）
+            vod_remarks = ''
+            for badge_xpath in (
+                './/span[contains(@class, "bg-black")]//text()',
+                './/span[contains(@class, "absolute")]//text()',
+            ):
+                badge = card.xpath(badge_xpath)
+                if badge:
+                    vod_remarks = ''.join(badge).strip()
+                    if vod_remarks:
+                        break
+
+            # 4. 类型与年份
+            type_nodes = card.xpath('.//div[contains(@class, "truncate")]//text()')
+            vod_type = ''.join(type_nodes).strip() if type_nodes else ''
+
+            year = ''
+            for yt in card.xpath('.//span/text()'):
+                yt = yt.strip()
+                if len(yt) == 4 and yt.isdigit() and yt.startswith(('19', '20')):
+                    year = yt
+                    break
+
+            return {
+                "vod_id": vod_id,
+                "vod_name": vod_name,
+                "vod_pic": vod_pic,
+                "vod_remarks": vod_remarks,
+                "type_name": vod_type,
+                "vod_year": year,
+            }
+        except Exception:
+            return None
+
     def _parse_video_list(self, html):
-        """按 vod_id 聚合页面中所有有效影片链接并提取完整卡片信息"""
+        """解析列表页片卡（结合图片锚点与链接聚合，确保不漏任何一张片卡）"""
         if not html:
             return []
+        videos = []
+        seen_ids = set()
         try:
             root = etree.HTML(html)
             if root is None:
                 return []
 
-            all_links = root.xpath(
-                '//a[@href and not(ancestor::header) and not(ancestor::nav) and not(ancestor::footer)]'
+            # 1. 优先匹配参考结构中的封面图特征（group-hover:scale / tupian.click / /img/id/）
+            poster_imgs = root.xpath(
+                '//img[(contains(@class, "group-hover:scale") or contains(@src, "tupian") '
+                'or contains(@src, "/img/id/") or contains(@data-src, "tupian")) '
+                'and not(ancestor::header) and not(ancestor::nav) and not(ancestor::footer)]'
             )
 
-            grouped = {}
-            order = []
-            for a in all_links:
+            seen_cards = set()
+            cards = []
+            for img in poster_imgs:
+                card = self._locate_card_from_img(img)
+                if card is not None and id(card) not in seen_cards:
+                    seen_cards.add(id(card))
+                    cards.append(card)
+
+            for card in cards:
+                item = self._parse_single_card(card)
+                if item and item["vod_id"] not in seen_ids:
+                    seen_ids.add(item["vod_id"])
+                    videos.append(item)
+
+            # 2. 补充扫描正文区内其余未命中的有效详情链接，防止个别卡片结构变异被漏抓
+            for a in root.xpath('//a[@href and not(ancestor::header) and not(ancestor::nav) and not(ancestor::footer)]'):
                 vid = self._normalize_detail_id(a.get('href', ''))
-                if not vid:
+                if not vid or vid in seen_ids:
                     continue
-                if vid not in grouped:
-                    grouped[vid] = []
-                    order.append(vid)
-                grouped[vid].append(a)
-
-            videos = []
-            for vid in order:
-                links = grouped[vid]
-                card = self._find_card_box(links)
-
-                vod_pic = self._extract_img_url(card)
-                if not vod_pic:
-                    for lk in links:
-                        vod_pic = self._extract_img_url(lk)
-                        if vod_pic:
-                            break
-
-                vod_name = ''
-                for tag_xpath in ('.//h3//text()', './/h2//text()', './/h4//text()'):
-                    nodes = card.xpath(tag_xpath)
-                    if nodes:
-                        vod_name = ''.join(nodes).strip()
-                        if vod_name:
-                            break
-
-                if not vod_name:
-                    for lk in links:
-                        if not lk.xpath('.//img'):
-                            txt = ''.join(lk.itertext()).strip()
-                            if txt:
-                                vod_name = txt
-                                break
-
-                if not vod_name:
-                    for img in card.xpath('.//img[@alt]'):
-                        alt = (img.get('alt') or '').strip()
-                        if alt:
-                            vod_name = alt
-                            break
-
-                if not vod_name:
-                    for lk in links:
-                        t = (lk.get('title') or '').strip()
-                        if t:
-                            vod_name = t
-                            break
-
-                if not vod_name:
-                    continue
-
-                vod_remarks = ''
-                for badge_xpath in (
-                    './/span[contains(@class, "bg-black")]//text()',
-                    './/span[contains(@class, "absolute")]//text()',
-                ):
-                    badge = card.xpath(badge_xpath)
-                    if badge:
-                        vod_remarks = ''.join(badge).strip()
-                        if vod_remarks:
-                            break
-
-                type_nodes = card.xpath('.//div[contains(@class, "truncate")]//text()')
-                vod_type = ''.join(type_nodes).strip() if type_nodes else ''
-
-                year = ''
-                for yt in card.xpath('.//span/text()'):
-                    yt = yt.strip()
-                    if len(yt) == 4 and yt.isdigit() and yt.startswith(('19', '20')):
-                        year = yt
-                        break
-
-                videos.append({
-                    "vod_id": vid,
-                    "vod_name": vod_name,
-                    "vod_pic": vod_pic,
-                    "vod_remarks": vod_remarks,
-                    "type_name": vod_type,
-                    "vod_year": year,
-                })
+                card = self._locate_card_from_img(a) or a
+                item = self._parse_single_card(card)
+                if item and item["vod_id"] not in seen_ids:
+                    seen_ids.add(item["vod_id"])
+                    videos.append(item)
 
             return videos
         except Exception:
@@ -352,9 +335,10 @@ class Spider(Spider):
             pass
         return total
 
-    # ==================== 首页与频道/筛选动态解析 ====================
+    # ==================== 频道与分类筛选解析 ====================
 
     def _default_filters(self):
+        """默认筛选配置"""
         areas = [
             "中国大陆", "中国香港", "中国台湾", "美国", "日本", "韩国",
             "英国", "法国", "德国", "意大利", "印度", "泰国",
@@ -383,12 +367,13 @@ class Spider(Spider):
             },
         ]
 
-    def _parse_classes_and_filters(self, html):
-        """从分类参考页动态提取频道列表与筛选项"""
+    def _parse_channels_and_filters(self, html):
+        """从参考分类页提取频道列表与筛选条件"""
         root = etree.HTML(html)
         if root is None:
             return None, None
 
+        # 1. 提取频道导航
         classes = []
         seen_slugs = set()
         for a in root.xpath('//header//a[contains(@href, ".html")] | //nav//a[contains(@href, ".html")]'):
@@ -411,6 +396,7 @@ class Spider(Spider):
             for c in classes:
                 c.pop("_slug", None)
 
+        # 2. 提取筛选标签（地区 / 分类 / 年份 / 排序）
         param_meta = {
             "area": ("area", "地区"),
             "class": ("class", "分类"),
@@ -446,6 +432,7 @@ class Spider(Spider):
         return classes or None, filter_items
 
     def homeContent(self, filter):
+        """首页频道与筛选器"""
         classes = [
             {"type_name": "电影", "type_id": "1"},
             {"type_name": "电视剧", "type_id": "2"},
@@ -458,7 +445,7 @@ class Spider(Spider):
         try:
             ref_url = self._build_url("dianying.html", sort_field="play_hot")
             html = self._get(ref_url)
-            parsed_classes, parsed_filters = self._parse_classes_and_filters(html)
+            parsed_classes, parsed_filters = self._parse_channels_and_filters(html)
             if parsed_classes:
                 classes = parsed_classes
             if parsed_filters:
@@ -477,16 +464,16 @@ class Spider(Spider):
             html = self._get(f"{self.host}/?sion_id={self.sion_id}")
             videos = self._parse_video_list(html)
             if not videos:
-                fresh_html = self._refresh_sion_id()
+                fresh_html = self._refresh_session()
                 videos = self._parse_video_list(fresh_html)
             if not videos:
-                fallback_url = self._build_url("dianying.html", sort_field="play_hot")
-                videos = self._parse_video_list(self._get(fallback_url))
+                hot_url = self._build_url("dianying.html", sort_field="play_hot")
+                videos = self._parse_video_list(self._get(hot_url))
             return {"list": videos}
         except Exception:
             return {"list": []}
 
-    # ==================== 分类接口 ====================
+    # ==================== 分类列表接口 ====================
 
     def categoryContent(self, tid, pg, filter, extend):
         """分类内容列表"""
@@ -503,7 +490,7 @@ class Spider(Spider):
             page_num = max(int(pg), 1)
             page_zero = page_num - 1
 
-            def _fetch_cat():
+            def _fetch():
                 req_url = self._build_url(
                     f"{cat_en}.html",
                     page=str(page_zero) if page_zero > 0 else None,
@@ -515,13 +502,12 @@ class Spider(Spider):
                 page_html = self._get(req_url)
                 return page_html, self._parse_video_list(page_html)
 
-            html, videos = _fetch_cat()
+            html, videos = _fetch()
             if not videos:
-                self._refresh_sion_id()
-                html, videos = _fetch_cat()
+                self._refresh_session()
+                html, videos = _fetch()
 
             total_pages = self._parse_pagecount(html)
-
             return {
                 'list': videos,
                 'page': page_num,
@@ -535,7 +521,7 @@ class Spider(Spider):
     # ==================== 详情接口 ====================
 
     def _fetch_detail_html(self, vod_id):
-        """获取详情页 HTML（兼容带路径 vod_id 与纯 ID）"""
+        """获取详情页 HTML"""
         clean_id = str(vod_id).strip('/')
         if clean_id.endswith('.html'):
             clean_id = clean_id[:-5]
@@ -562,7 +548,7 @@ class Spider(Spider):
         return self._get(f"{self.host}/movie/{pure_id}.html?sion_id={self.sion_id}")
 
     def detailContent(self, ids):
-        """获取视频详情"""
+        """获取影片详情与播放选集"""
         try:
             if not ids:
                 return {'list': []}
@@ -580,17 +566,19 @@ class Spider(Spider):
                 vod_name = title_tag[0].split('_')[0].strip() if title_tag else ''
 
             vod_year = ''
-            year_candidates = (
+            for s in (
                 root.xpath('//h1/following-sibling::span/text()')
                 + root.xpath('//div[contains(@class, "text-lg")]//span/text()')
-            )
-            for s in year_candidates:
+            ):
                 m = re.search(r'(\d{4})', s)
                 if m:
                     vod_year = m.group(1)
                     break
 
-            pic_img = root.xpath('//div[contains(@class, "vk-card")]//img') or root.xpath('//img[contains(@src, "tupian")]')
+            pic_img = (
+                root.xpath('//div[contains(@class, "vk-card")]//img')
+                or root.xpath('//img[contains(@src, "tupian")]')
+            )
             vod_pic = self._fix_pic(
                 (pic_img[0].get('src') or pic_img[0].get('data-src', '')) if pic_img else ''
             )
@@ -667,10 +655,53 @@ class Spider(Spider):
         except Exception:
             return {'list': []}
 
-    # ==================== 播放接口 ====================
+    # ==================== 播放接口与本地代理 ====================
+
+    def _get_proxy_base(self):
+        """获取当前空壳播放器的本地代理入口地址"""
+        if hasattr(self, 'getProxyUrl'):
+            try:
+                base = self.getProxyUrl()
+                if base:
+                    return base
+            except Exception:
+                pass
+        return f"http://127.0.0.1:9978/proxy?do=py&siteKey={urllib.parse.quote(self.name)}"
+
+    def _build_play_result(self, url, parse=0, full_header=False, referer=None):
+        """统一构造 playerContent 返回格式"""
+        ref = referer or f"{self.host}/"
+        if full_header:
+            header = dict(self.header)
+            header["Referer"] = ref
+        else:
+            header = {
+                "User-Agent": self.header["User-Agent"],
+                "Referer": ref,
+            }
+
+        if parse == 0 and url.startswith("https://"):
+            proxy_base = self._get_proxy_base()
+            sep = "&" if "?" in proxy_base else "?"
+            enc_url = urllib.parse.quote(url, safe="")
+            enc_ref = urllib.parse.quote(ref, safe="")
+            proxy_url = f"{proxy_base}{sep}type=m3u8&url={enc_url}&ref={enc_ref}"
+            return {
+                "parse": 0,
+                "playUrl": "",
+                "url": proxy_url,
+                "header": json.dumps(header, ensure_ascii=False),
+            }
+
+        return {
+            "parse": parse,
+            "playUrl": "",
+            "url": url,
+            "header": json.dumps(header, ensure_ascii=False),
+        }
 
     def _decode_js_escapes(self, raw_str):
-        """解码 JS 字符串中的双重/单层转义"""
+        """解码 JS 双重与单层转义"""
         s = re.sub(
             r'\\\\u([0-9a-fA-F]{4})',
             lambda mm: chr(int(mm.group(1), 16)),
@@ -684,7 +715,7 @@ class Spider(Spider):
         return s.replace('\\/', '/')
 
     def _extract_aa_url(self, html):
-        """从播放页播放器配置中提取真实视频 URL"""
+        """提取播放器配置中的真实视频流地址"""
         if not html:
             return None
 
@@ -704,7 +735,6 @@ class Spider(Spider):
                     pass
 
         decoded_html = self._decode_js_escapes(html)
-
         for pat in (
             r'["\'`]((?:https?:)?//[^"\'`\s<>]*xgplay[^"\'`\s<>]+\.m3u8[^"\'`\s<>]*)["\'`]',
             r'["\'`]((?:https?:)?//[^"\'`\s<>]+/index\.m3u8[^"\'`\s<>]*)["\'`]',
@@ -721,7 +751,7 @@ class Spider(Spider):
         return None
 
     def _resolve_play_url(self, url):
-        """递归解析多级 m3u8，返回最终可播放的媒体播放列表 URL"""
+        """递归解析多级 m3u8 播放列表"""
         visited = set()
         current = self._fix_url(url)
 
@@ -808,42 +838,8 @@ class Spider(Spider):
                 return self._build_play_result(play_url, parse=1, full_header=True, referer=play_url)
             return {"parse": 0, "playUrl": "", "url": ""}
 
-    # ==================== 搜索接口 ====================
-
-    def searchContent(self, key, quick, pg='1'):
-        """关键词搜索"""
-        try:
-            page_num = max(int(pg), 1)
-            params = {
-                "name": key,
-                "page": str(page_num - 1),
-                "sort_field": "_id",
-                "sion_id": self.sion_id,
-            }
-            html = self._get(f"{self.host}/s.html", params=params)
-            videos = self._parse_video_list(html)
-            if not videos:
-                self._refresh_sion_id()
-                params["sion_id"] = self.sion_id
-                html = self._get(f"{self.host}/s.html", params=params)
-                videos = self._parse_video_list(html)
-
-            total_pages = self._parse_pagecount(html)
-
-            return {
-                'list': videos,
-                'page': page_num,
-                'pagecount': total_pages,
-                'limit': len(videos),
-                'total': total_pages * len(videos) if videos else 0,
-            }
-        except Exception:
-            return {'list': [], 'page': 1, 'pagecount': 0, 'limit': 0, 'total': 0}
-
-    # ==================== 本地代理（绕过媒体服务器 SSL 证书错误） ====================
-
     def localProxy(self, params):
-        """本地代理转发 m3u8 播放列表、AES 密钥及视频切片，忽略目标服务器 SSL 证书错误"""
+        """本地代理转发 m3u8 列表、AES 密钥及视频切片，绕过媒体服务器 SSL 证书错误"""
         target_url = urllib.parse.unquote(params.get("url", ""))
         ref = urllib.parse.unquote(params.get("ref", f"{self.host}/"))
         if not target_url:
@@ -867,7 +863,6 @@ class Spider(Spider):
             sep = "&" if "?" in proxy_base else "?"
             enc_ref = urllib.parse.quote(ref, safe="")
 
-            # 若为 m3u8 文本，重写其中的 AES KEY URI 与分片/子流路径走本地代理
             if ".m3u8" in final_url.lower() or r.text.lstrip().startswith("#EXTM3U"):
                 lines = []
                 for line in r.text.splitlines():
@@ -875,7 +870,6 @@ class Spider(Spider):
                     if not stripped:
                         lines.append(line)
                         continue
-                    # 处理 #EXT-X-KEY:METHOD=AES-128,URI="..." 中的密钥链接
                     if stripped.startswith("#EXT-X-KEY") and 'URI="' in stripped:
                         def _rewrite_key_uri(match):
                             abs_key = urllib.parse.urljoin(final_url, match.group(1))
@@ -897,15 +891,45 @@ class Spider(Spider):
                         lines.append(line)
                 return [200, "application/vnd.apple.mpegurl", "\n".join(lines).encode("utf-8")]
 
-            # 视频分片与密钥直接透传二进制数据
             return [r.status_code, content_type, r.content]
         except Exception as e:
             return [502, "text/plain", str(e).encode("utf-8")]
 
+    # ==================== 搜索接口 ====================
+
+    def searchContent(self, key, quick, pg='1'):
+        """关键词搜索"""
+        try:
+            page_num = max(int(pg), 1)
+            params = {
+                "name": key,
+                "page": str(page_num - 1),
+                "sort_field": "_id",
+                "sion_id": self.sion_id,
+            }
+            html = self._get(f"{self.host}/s.html", params=params)
+            videos = self._parse_video_list(html)
+            if not videos:
+                self._refresh_session()
+                params["sion_id"] = self.sion_id
+                html = self._get(f"{self.host}/s.html", params=params)
+                videos = self._parse_video_list(html)
+
+            total_pages = self._parse_pagecount(html)
+            return {
+                'list': videos,
+                'page': page_num,
+                'pagecount': total_pages,
+                'limit': len(videos),
+                'total': total_pages * len(videos) if videos else 0,
+            }
+        except Exception:
+            return {'list': [], 'page': 1, 'pagecount': 0, 'limit': 0, 'total': 0}
+
     # ==================== 辅助方法 ====================
 
     def isVideoFormat(self, url):
-        """判断 URL 路径是否为直链视频格式（忽略 query 参数）"""
+        """判断 URL 路径是否为直链视频格式"""
         if not url:
             return False
         path = urllib.parse.urlparse(url).path.lower()
