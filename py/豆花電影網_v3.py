@@ -27,11 +27,22 @@ class Spider(Spider):
         self.host = "https://dhvideo.cc"
         self.cdn = "https://pic2.tupian.click"
         self.sion_id = self.DEFAULT_SION_ID
+        # 完整还原浏览器请求头，并锁定 Accept-Encoding 为 requests 原生可解码的 gzip, deflate
         self.header = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-            'Accept-Language': 'zh-CN,zh;q=0.9',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+            'Accept-Encoding': 'gzip, deflate',
+            'Accept-Language': 'zh-TW,zh;q=0.9,zh-CN;q=0.8,en;q=0.7',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
             'Referer': f"{self.host}/",
+            'Sec-Ch-Ua': '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+            'Sec-Ch-Ua-Mobile': '?0',
+            'Sec-Ch-Ua-Platform': '"Windows"',
+            'Sec-Fetch-Dest': 'document',
+            'Sec-Fetch-Mode': 'navigate',
+            'Sec-Fetch-Site': 'same-origin',
+            'Upgrade-Insecure-Requests': '1',
         }
         self._cat_map = {
             "1": "dianying",     # 电影
@@ -95,12 +106,16 @@ class Spider(Spider):
         return url
 
     def _fix_pic(self, url):
+        """补全封面图片地址，并附加防盗链 Referer 参数供播放器加载"""
         if not url:
             return ''
         url = url.strip()
         if url.startswith('data:'):
             return ''
-        return self._fix_url(url, base=self.cdn)
+        full_url = self._fix_url(url, base=self.cdn)
+        if full_url.startswith('http') and '@Referer=' not in full_url:
+            return f"{full_url}@Referer={self.host}/"
+        return full_url
 
     def _build_url(self, cat_en, **params):
         qs = {"sion_id": self.sion_id}
@@ -109,29 +124,33 @@ class Spider(Spider):
                 qs[k] = v
         return f"{self.host}/{cat_en}.html?{urllib.parse.urlencode(qs)}"
 
-    # ==================== 列表解析（回归原始精准结构 + 容错兜底） ====================
+    # ==================== 列表解析 ====================
 
     def _parse_video_card(self, card):
         try:
-            a = card.xpath('.//a[contains(@class, "aspect-")]')
-            if not a:
-                a = [card] if card.tag == 'a' else card.xpath('.//a[@href]')
-            if not a:
-                return None
-            a = a[0]
-            href = (a.get('href') or '').strip()
-            if not href:
+            a_list = card.xpath('.//a[contains(@class, "aspect-")]')
+            if not a_list:
+                a_list = [card] if card.tag == 'a' else card.xpath('.//a[@href]')
+            if not a_list:
                 return None
 
-            # 提取纯 vod_id（兼容 /movie/xxx.html、/tv/xxx.html、/detail/xxx.html）
+            target_a = a_list[0]
+            href = (target_a.get('href') or '').strip()
+            for lk in a_list:
+                h = (lk.get('href') or '').strip()
+                if re.search(r'/(?:movie|tv|detail|vod)/[^/?#]+?\.html', h):
+                    target_a = lk
+                    href = h
+                    break
+
             m = re.search(r'/(?:movie|tv|detail|vod)/([^/?#]+?)\.html', href)
             if not m:
                 return None
             vod_id = m.group(1)
 
-            # 图片（兼容 src 与 data-src）
+            # 图片
             vod_pic = ''
-            for img in (a.xpath('.//img') or card.xpath('.//img')):
+            for img in (target_a.xpath('.//img') or card.xpath('.//img')):
                 pic = (img.get('src') or img.get('data-src') or '').strip()
                 if pic and not pic.startswith('data:'):
                     vod_pic = self._fix_pic(pic)
@@ -156,7 +175,7 @@ class Spider(Spider):
             badge = card.xpath('.//span[contains(@class, "bg-black")]/text()')
             vod_remarks = badge[0].strip() if badge else ''
 
-            # 类型和年份
+            # 类型与年份
             type_text = card.xpath('.//div[contains(@class, "truncate")]/text()')
             vod_type = type_text[0].strip() if type_text else ''
 
@@ -203,20 +222,14 @@ class Spider(Spider):
                         seen_elems.add(id(parent))
                         cards.append(parent)
 
-            # 3. 兜底路径：直接定位包含 tupian 图片的 group 节点
+            # 3. 兜底路径：直接定位包含 /movie/ 或 /tv/ 链接的卡片容器
             if not cards:
                 seen_elems = set()
-                for img in root.xpath('//img[contains(@src, "tupian") or contains(@class, "group-hover:scale")]'):
-                    curr = img
-                    for _ in range(4):
-                        curr = curr.getparent()
-                        if curr is None:
-                            break
-                        if 'group' in (curr.get('class') or '').split():
-                            if id(curr) not in seen_elems:
-                                seen_elems.add(id(curr))
-                                cards.append(curr)
-                            break
+                for link in root.xpath('//a[contains(@href, "/movie/") or contains(@href, "/tv/")]'):
+                    parent = link.getparent()
+                    if parent is not None and id(parent) not in seen_elems:
+                        seen_elems.add(id(parent))
+                        cards.append(parent)
 
             for card in cards:
                 video = self._parse_video_card(card)
@@ -331,7 +344,6 @@ class Spider(Spider):
             html = self._get(f"{self.host}/?sion_id={self.sion_id}")
             videos = self._parse_video_list(html)
             if not videos:
-                # 先访问无参数首页获取最新 session，再拉取热门电影
                 self._get(f"{self.host}/")
                 html = self._get(self._build_url("dianying", sort_field="play_hot"))
                 videos = self._parse_video_list(html)
@@ -366,7 +378,6 @@ class Spider(Spider):
             html = self._get(url)
             videos = self._parse_video_list(html)
 
-            # 若返回为空，刷新首页会话后带新 sion_id 重试一次
             if not videos:
                 self._get(f"{self.host}/")
                 url = self._build_url(
