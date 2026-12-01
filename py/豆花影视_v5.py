@@ -40,7 +40,7 @@ class Spider(Spider):
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
             'Accept-Language': 'zh-CN,zh;q=0.9',
-            'Referer': self.host,
+            'Referer': f"{self.host}/",
         }
         self._cat_map = {
             "1": "dianying",     # 电影
@@ -129,12 +129,17 @@ class Spider(Spider):
                 qs[k] = v
         return f"{self.host}/{path.lstrip('/')}?{urllib.parse.urlencode(qs)}"
 
-    def _build_play_result(self, url, parse=0, full_header=False):
+    def _build_play_result(self, url, parse=0, full_header=False, referer=None):
         """统一构造 playerContent 返回结构"""
-        header = self.header if full_header else {
-            "User-Agent": self.header["User-Agent"],
-            "Referer": self.host,
-        }
+        ref = referer or f"{self.host}/"
+        if full_header:
+            header = dict(self.header)
+            header["Referer"] = ref
+        else:
+            header = {
+                "User-Agent": self.header["User-Agent"],
+                "Referer": ref,
+            }
         return {
             "parse": parse,
             "playUrl": "",
@@ -145,7 +150,7 @@ class Spider(Spider):
     # ==================== 列表解析 ====================
 
     def _normalize_detail_id(self, href):
-        """将详情页链接标准化为 vod_id（保留相对路径如 movie/xxx 或 tv/xxx）"""
+        """将详情页链接标准化为 vod_id"""
         if not href:
             return ''
         parsed = urllib.parse.urlparse(href.strip())
@@ -501,14 +506,12 @@ class Spider(Spider):
         if clean_id.endswith('.html'):
             clean_id = clean_id[:-5]
 
-        # 1. 若 vod_id 已自带路径（例如 movie/xxx 或 tv/xxx），直接请求
         if '/' in clean_id:
             url = f"{self.host}/{clean_id}.html?sion_id={self.sion_id}"
             html = self._get(url)
             if html and '<h1' in html:
                 return html
 
-        # 2. 否则提取末尾纯 ID 依次尝试 movie / tv
         pure_id = clean_id.split('/')[-1]
         for prefix in ('movie', 'tv'):
             url = f"{self.host}/{prefix}/{pure_id}.html?sion_id={self.sion_id}"
@@ -647,11 +650,11 @@ class Spider(Spider):
         return s.replace('\\/', '/')
 
     def _extract_aa_url(self, html):
-        """从播放页多种常见播放器配置结构中提取真实视频 URL"""
+        """从播放页播放器配置中提取真实视频 URL（兼容 xgplay / JSON.parse / 明文配置）"""
         if not html:
             return None
 
-        # 模式 1: aa: JSON.parse('...') 或 aa: JSON.parse("...")
+        # 1. 解析 aa: JSON.parse('...') 或 aa: JSON.parse("...")
         for pat in (
             r"aa\s*:\s*JSON\.parse\s*\(\s*'(\{.*?\})'\s*\)",
             r'aa\s*:\s*JSON\.parse\s*\(\s*"(\{.*?\})"\s*\)',
@@ -667,20 +670,20 @@ class Spider(Spider):
                 except Exception:
                     pass
 
-        # 模式 2: xg_video_player_doc 内的直接对象字面量或 url 字段
-        doc_match = re.search(r'xg_video_player_doc\s*=\s*(\{.*?\});', html, re.DOTALL)
-        search_scope = doc_match.group(1) if doc_match else html
-        decoded_scope = self._decode_js_escapes(search_scope)
+        decoded_html = self._decode_js_escapes(html)
 
+        # 2. 优先匹配 xgplay 系列或明确带 .m3u8 的直链（支持单引号、双引号、反引号）
         for pat in (
-            r'["\']?url["\']?\s*:\s*["\']((?:https?:)?//[^"\'\s<>]+|/api/[^"\'\s<>]+)["\']',
-            r'["\']((?:https?:)?//[^"\'\s<>]+\.m3u8[^"\'\s<>]*)["\']',
-            r'["\'](/api/m3u8[^"\'\s<>]*)["\']',
+            r'["\'`]((?:https?:)?//[^"\'`\s<>]*xgplay[^"\'`\s<>]+\.m3u8[^"\'`\s<>]*)["\'`]',
+            r'["\'`]((?:https?:)?//[^"\'`\s<>]+/index\.m3u8[^"\'`\s<>]*)["\'`]',
+            r'["\'`]url["\'`]?\s*:\s*["\'`]((?:https?:)?//[^"\'`\s<>]+|/api/[^"\'`\s<>]+)["\'`]',
+            r'\burl\s*:\s*["\'`]((?:https?:)?//[^"\'`\s<>]+|/api/[^"\'`\s<>]+)["\'`]',
+            r'["\'`](/api/m3u8[^"\'`\s<>]*)["\'`]',
         ):
-            m = re.search(pat, decoded_scope)
+            m = re.search(pat, decoded_html)
             if m:
                 url = m.group(1).strip()
-                if url:
+                if url and not url.endswith(('.js', '.css', '.html', '.png', '.jpg')):
                     return url
 
         return None
@@ -740,7 +743,7 @@ class Spider(Spider):
         return current
 
     def playerContent(self, flag, id, vipFlags):
-        """解析播放地址（确保绝不返回空地址导致播放器无日志报错）"""
+        """解析播放地址"""
         play_url = ''
         try:
             if not id:
@@ -749,32 +752,32 @@ class Spider(Spider):
             play_url = id if id.startswith('http') else self._fix_url(id)
             html = self._get(play_url)
 
-            # 1. 主路径：解析播放器配置字段中的真实地址
+            # 1. 主路径：提取配置中的真实地址并解析多级 m3u8
             real_url = self._extract_aa_url(html)
             if real_url:
                 resolved = self._resolve_play_url(real_url)
                 if resolved:
-                    return self._build_play_result(resolved, parse=0)
+                    return self._build_play_result(resolved, parse=0, referer=f"{self.host}/")
 
             # 2. 兜底1：直接匹配全文中的 m3u8 链接
             decoded_html = self._decode_js_escapes(html)
-            m3u8_match = re.search(r'["\'](https?://[^"\'\s<>]+\.m3u8[^"\'\s<>]*)["\']', decoded_html)
+            m3u8_match = re.search(r'["\'`]((?:https?:)?//[^"\'`\s<>]+\.m3u8[^"\'`\s<>]*)["\'`]', decoded_html)
             if m3u8_match:
-                return self._build_play_result(m3u8_match.group(1), parse=0)
+                return self._build_play_result(self._fix_url(m3u8_match.group(1)), parse=0, referer=f"{self.host}/")
 
             # 3. 兜底2：直接匹配常见视频直链
             video_match = re.search(
-                r'["\'](https?://[^"\'\s<>]+\.(?:mp4|flv|ts|mkv)[^"\'\s<>]*)["\']',
+                r'["\'`]((?:https?:)?//[^"\'`\s<>]+\.(?:mp4|flv|ts|mkv)[^"\'`\s<>]*)["\'`]',
                 decoded_html,
             )
             if video_match:
-                return self._build_play_result(video_match.group(1), parse=0)
+                return self._build_play_result(self._fix_url(video_match.group(1)), parse=0, referer=f"{self.host}/")
 
             # 4. 最终兜底：交给修狗TV内置嗅探器解析播放页
-            return self._build_play_result(play_url, parse=1, full_header=True)
+            return self._build_play_result(play_url, parse=1, full_header=True, referer=play_url)
         except Exception:
             if play_url:
-                return self._build_play_result(play_url, parse=1, full_header=True)
+                return self._build_play_result(play_url, parse=1, full_header=True, referer=play_url)
             return {"parse": 0, "playUrl": "", "url": ""}
 
     # ==================== 搜索接口 ====================
