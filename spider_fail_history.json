@@ -2,9 +2,5 @@
   "collect/看看资源<18+>.json": {
     "first_fail_date": "2026-12-01",
     "last_fail_date": "2026-12-01"
-  },
-  "py/威视TV.py": {
-    "first_fail_date": "2026-12-01",
-    "last_fail_date": "2026-12-01"
   }
 }
