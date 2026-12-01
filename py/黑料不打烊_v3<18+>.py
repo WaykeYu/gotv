@@ -52,6 +52,7 @@ class Spider(Spider):
         super().__init__()
         self.base_url = 'https://heiliao.com'
         self.session = requests.Session()
+        self.session.verify = False  # 全局強制關閉 SSL 憑證驗證
         self.session.headers.update(self._get_headers())
 
     def _get_headers(self):
@@ -64,7 +65,6 @@ class Spider(Spider):
         return "黑料不打烊"
 
     def init(self, extend=""):
-        # 若外部有傳入自訂域名（例如 extend="https://xxx.com"），優先使用
         if extend and extend.startswith('http'):
             self.base_url = extend.rstrip('/')
             self.session.headers.update(self._get_headers())
@@ -124,7 +124,6 @@ class Spider(Spider):
 
             detail = root_text('meta[name="description"]').attr('content') or root_text('.content').text()[:200]
 
-        # 統一提取所有可用的影片網址
         raw_urls = self._extract_video_urls(rsp.content, html_text)
         if not raw_urls:
             raw_urls = [
@@ -183,30 +182,37 @@ class Spider(Spider):
     # ================= 內部輔助方法 =================
 
     def fetch(self, url, params=None, cookies=None, headers=None, timeout=10, verify=False, stream=False, allow_redirects=True):
-        h = headers or self._get_headers()
-        rsp = super().fetch(
-            url, params=params, cookies=cookies, headers=h,
-            timeout=timeout, verify=verify, stream=stream, allow_redirects=allow_redirects
-        )
-        # 若網站自動跳轉到最新防封鎖域名，同步更新 base_url 與 Referer
-        if rsp and hasattr(rsp, 'url') and rsp.url:
-            m = re.match(r'(https?://[^/]+)', rsp.url)
-            if m and m.group(1) != self.base_url and 'heiliao' in m.group(1):
-                self.base_url = m.group(1)
-                self.session.headers.update(self._get_headers())
-        return rsp
+        """直接使用 self.session 發送請求，徹底繞過父類別強制 SSL 驗證的問題"""
+        try:
+            rsp = self.session.get(
+                url,
+                params=params,
+                cookies=cookies,
+                headers=headers or self._get_headers(),
+                timeout=timeout,
+                verify=False,
+                stream=stream,
+                allow_redirects=allow_redirects
+            )
+            # 若網站自動跳轉到最新防封鎖域名，同步更新 base_url 與 Referer
+            if rsp and rsp.url:
+                m = re.match(r'(https?://[^/]+)', rsp.url)
+                if m and m.group(1) != self.base_url and 'heiliao' in m.group(1):
+                    self.base_url = m.group(1)
+                    self.session.headers.update(self._get_headers())
+            return rsp
+        except Exception as e:
+            print(f'[ERROR] fetch ({url}): {e}')
+            return None
 
     def get_list(self, url):
         rsp = self.fetch(url)
         if not rsp:
-            print(f'[ERROR] 請求失敗，無回應: {url}')
             return []
         rsp.encoding = 'utf-8'
-        print(f'[DEBUG] 狀態碼: {rsp.status_code}, 網頁長度: {len(rsp.text)}, 實際網址: {getattr(rsp, "url", url)}')
-
         items = self._parse_items(pq(rsp.text))
         if not items:
-            print(f'[WARN] 解析片卡為空，網頁預覽: {rsp.text[:300]}')
+            print(f'[WARN] 解析片卡為空，狀態碼: {rsp.status_code}, 網頁預覽: {rsp.text[:300]}')
         return items
 
     def _abs(self, u: str) -> str:
@@ -269,7 +275,7 @@ class Spider(Spider):
             if vids:
                 return vids
 
-        # 2. 備用解析：直接尋找所有指向 /archives/ 的文章連結（應對網站改版更換 class 名稱）
+        # 2. 備用解析：直接尋找所有指向 /archives/ 的文章連結
         seen_links = set()
         for a in root('a[href*="/archives/"]').items():
             link = a.attr('href')
@@ -290,7 +296,6 @@ class Spider(Spider):
 
     def _extract_video_urls(self, content_bytes: bytes, html_text: str) -> list:
         urls = []
-        # 1. 從 DPlayer 設定提取
         try:
             root_content = pq(content_bytes)
             for p in root_content('.dplayer').items():
@@ -311,7 +316,6 @@ class Spider(Spider):
         if urls:
             return urls
 
-        # 2. 從常見 m3u8 正則提取
         for pat in self.M3U8_PATTERNS:
             for u in pat.findall(html_text):
                 urls.append(self._abs(u))
@@ -320,7 +324,6 @@ class Spider(Spider):
             if urls:
                 return urls
 
-        # 3. 從 JS 變數提取
         for pat in self.JS_PATTERNS:
             for js_url in pat.findall(html_text):
                 if '.m3u8' in js_url:
@@ -427,7 +430,6 @@ class Spider(Spider):
             dm_time = round(max(0.0, min(base_time + random.uniform(-3, 3), float(video_duration))), 1)
             dm_color = self._get_danmaku_color()
 
-            # 過濾 XML 非法控制字元，並安全轉義 <, >, &
             clean_text = self.RE_INVALID_XML_CHARS.sub('', comment)
             safe_text = xml_escape(clean_text)
             xml_lines.append(f'\t<d p="{dm_time},1,25,{dm_color},0">{safe_text}</d>')
