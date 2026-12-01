@@ -1,37 +1,68 @@
 import re
 import os
+import html
 import json
 import time
 import threading
 import urllib.parse
 from urllib.parse import quote, unquote, urljoin
-import importlib.util
 
 import requests
 import urllib3
-urllib3.disable_warnings()
 
-# 只有存在 Brotli 解码器时才声明 br，否则响应体无法解压
-_ACCEPT_ENCODING = "gzip, deflate"
-if importlib.util.find_spec("brotli") is not None or importlib.util.find_spec("brotlicffi") is not None:
-    _ACCEPT_ENCODING += ", br"
+urllib3.disable_warnings()
 
 
 class Spider:
-
     _TIMEOUT = 15
     _PAGE_SIZE = 24
     # 线路名与 chapters.resource_url 的 key：1=普快线路，21=超快线路
     _SOURCES = [("普快线路", "1"), ("超快线路", "21")]
     _SORTS = [("最新", "new"), ("人气", "hot"), ("评分", "score")]
-    _FILTER_FIELDS = [("tag", "类型"), ("area", "地区"), ("year", "年代"),
-                      ("source", "线路"), ("status", "状态")]
-    _CHANNELS = [("2", "电视剧"), ("1", "电影"), ("3", "综艺"),
-                 ("4", "动漫"), ("32", "纪录片")]
-    _AREA_NAMES = ("国产", "欧美", "日本", "香港", "韩国", "泰国",
-                   "台湾", "英国", "东南亚", "其它", "其他")
-    _UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-           "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36")
+    _FILTER_FIELDS = [
+        ("tag", "类型"),
+        ("area", "地区"),
+        ("year", "年代"),
+        ("source", "线路"),
+        ("status", "状态"),
+    ]
+    _CHANNELS = [
+        ("2", "电视剧"),
+        ("1", "电影"),
+        ("3", "综艺"),
+        ("4", "动漫"),
+        ("32", "纪录片"),
+    ]
+    _AREA_NAMES = {
+        "国产", "欧美", "日本", "香港", "韩国", "泰国",
+        "台湾", "英国", "东南亚", "其它", "其他",
+    }
+    _UA = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
+    )
+
+    # 预编译常用正则，提升列表与详情解析性能
+    _RE_HTML_TAG = re.compile(r"<[^>]+>")
+    _RE_SPACES = re.compile(r"\s+")
+    _RE_BLOCK_LI = re.compile(r'<li[^>]*class="[^"]*Movie-list[^"]*"[\s\S]{0,4000}?</li>')
+    _RE_VID = re.compile(r"video_id=(\d+)")
+    _RE_CARD_NAME = re.compile(r"Movie-name01[^>]*>\s*([^<]+)")
+    _RE_CARD_PIC = re.compile(r'(?:originalSrc|data-src|src)="([^"]+\.(?:jpg|jpeg|png|webp|gif)[^"]*)"')
+    _RE_CARD_SCORE = re.compile(r'class="oth-time"[\s\S]{0,160}?>\s*([\d.]+)\s*<')
+    _RE_CARD_CAT = re.compile(r'<ul[^>]*class="[^"]*Movie-type[^"]*"[\s\S]*?</ul>')
+    _RE_CARD_ACTOR = re.compile(r"Movie-star[\s\S]{0,2000}?主演[：:]\s*([\s\S]{0,600}?)</div>")
+    _RE_CARD_INTRO = re.compile(r"Movie-content[\s\S]{0,2400}?简介[：:]\s*([\s\S]{0,900}?)</span>")
+    _RE_CARD_HOT = re.compile(r"热度[：:]\s*([\d.]+)")
+
+    _RE_DETAIL_NAME = re.compile(r'<div class="play-name"[^>]*>\s*([^<]{1,80}?)\s*</div>')
+    _RE_DETAIL_TITLE = re.compile(r"<title>\s*(.*?)\s*-\s*如意视频", re.S)
+    _RE_DETAIL_TAGS = re.compile(r'<div class="GNbox-type"[^>]*>([\s\S]*?)</div>')
+    _RE_SPAN = re.compile(r"<span[^>]*>([\s\S]*?)</span>")
+    _RE_DETAIL_PIC = re.compile(r'<div class="GNbox-xq-img"[\s\S]{0,400}?originalSrc="([^"]+)"')
+    _RE_DETAIL_SCORE = re.compile(r'<div class="GNbox-PF"[^>]*>\s*<span>([\d.]+)</span>')
+    _RE_STREAM_INF = re.compile(r"#EXT-X-STREAM-INF[^\n]*\n\s*([^\n#]+)")
+    _RE_M3U8_URI = re.compile(r'(URI=")([^"]+)(")')
 
     def __init__(self):
         self.host = "https://www.rytv.tv"
@@ -40,12 +71,11 @@ class Spider:
             "User-Agent": self.ua,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-            "Accept-Encoding": _ACCEPT_ENCODING,
             "Sec-Ch-Ua": '"Not_A Brand";v="8", "Chromium";v="154", "Google Chrome";v="154"',
             "Sec-Ch-Ua-Mobile": "?0",
             "Sec-Ch-Ua-Platform": '"Windows"',
             "Upgrade-Insecure-Requests": "1",
-            "Referer": self.host + "/",
+            "Referer": f"{self.host}/",
         }
         self.categories = [{"type_id": cid, "type_name": name} for cid, name in self._CHANNELS]
         self.filters = {cid: [] for cid, _ in self._CHANNELS}
@@ -76,7 +106,7 @@ class Spider:
         if isinstance(ext, dict):
             if ext.get("host"):
                 self.host = str(ext["host"]).strip().rstrip("/")
-                self.headers["Referer"] = self.host + "/"
+                self.headers["Referer"] = f"{self.host}/"
             if ext.get("ua"):
                 self.ua = str(ext["ua"]).strip()
                 self.headers["User-Agent"] = self.ua
@@ -97,10 +127,8 @@ class Spider:
             with self._cookie_lock:
                 if self._session is None:
                     s = requests.Session()
-                    s.headers.clear()
-                    ua = self.headers.get("User-Agent") or self._UA
                     s.headers.update({
-                        "User-Agent": ua,
+                        "User-Agent": self.ua,
                         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
                     })
                     s.verify = False
@@ -112,46 +140,46 @@ class Spider:
         self._session = value
 
     def _page_header(self, referer=None):
-        ua = self.headers.get("User-Agent") or self._UA
         ref = str(referer or "").strip()
         if not ref.startswith("http"):
-            ref = self.host.rstrip("/") + "/"
+            ref = f"{self.host}/"
         return {
-            "User-Agent": ua,
+            "User-Agent": self.ua,
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
             "Referer": ref,
         }
 
     def _get(self, path, referer=None, xhr=False):
-        base = self.host.rstrip("/")
         clean_path = "/" + str(path or "").lstrip("/")
-        url = base + clean_path
+        url = self.host + clean_path
 
-        hd = self._page_header(referer or (base + "/video/list?channel_id=1"))
+        hd = self._page_header(referer or f"{self.host}/video/list?channel_id=1")
         if xhr:
-            hd["X-Requested-With"] = "XMLHttpRequest"
-            hd["Accept"] = "application/json, text/javascript, */*; q=0.01"
-            hd["Sec-Fetch-Dest"] = "empty"
-            hd["Sec-Fetch-Mode"] = "cors"
-            hd["Sec-Fetch-Site"] = "same-origin"
+            hd.update({
+                "X-Requested-With": "XMLHttpRequest",
+                "Accept": "application/json, text/javascript, */*; q=0.01",
+                "Sec-Fetch-Dest": "empty",
+                "Sec-Fetch-Mode": "cors",
+                "Sec-Fetch-Site": "same-origin",
+            })
         else:
             hd["Accept"] = self.headers["Accept"]
 
         last_err = None
         for attempt in range(3):
             try:
-                r = self.session.get(url, headers=hd, timeout=self._TIMEOUT, verify=False)
+                r = self.session.get(url, headers=hd, timeout=self._TIMEOUT)
                 r.raise_for_status()
-                r.encoding = r.apparent_encoding or "utf-8"
+                if not r.encoding or r.encoding.lower() == "iso-8859-1":
+                    r.encoding = r.apparent_encoding or "utf-8"
                 return r.text
             except Exception as e:
                 last_err = e
-                time.sleep(0.5 * (attempt + 1))
+                time.sleep(0.4 * (attempt + 1))
         raise last_err
 
     def _json(self, path, referer=None):
-        text = self._get(path, referer=referer, xhr=True)
-        return json.loads(text)
+        return json.loads(self._get(path, referer=referer, xhr=True))
 
     def _cate_json(self, **params):
         q = {
@@ -166,9 +194,9 @@ class Spider:
             "source": "",
             "status": "",
         }
-        q.update(params or {})
+        q.update(params)
         cid = str(q.get("channel_id") or 1)
-        ref = f"{self.host.rstrip('/')}/video/list?channel_id={cid}"
+        ref = f"{self.host}/video/list?channel_id={cid}"
         data = self._json("/video/refresh-cate?" + urllib.parse.urlencode(q, doseq=True), referer=ref)
         if isinstance(data, dict):
             if isinstance(data.get("data"), dict):
@@ -208,35 +236,34 @@ class Spider:
         data = seed_data if isinstance(seed_data, dict) else {}
         if not data.get("search_box"):
             try:
-                data = self._cate_json(page_size=1) or {}
+                data = self._cate_json(page_size=1)
             except Exception:
                 data = {}
         box = self._read_filter_box(data.get("search_box") or [])
-        out = {}
         sort_group = {
             "key": "sort",
             "name": "排序",
             "value": [{"n": n, "v": v} for n, v in self._SORTS],
         }
-        for cid, _ in self._CHANNELS:
-            groups = [sort_group]
-            for field, label in self._FILTER_FIELDS:
-                values = box.get(field) or []
-                if values:
-                    groups.append({"key": field, "name": label, "value": values})
-            out[cid] = groups
-        return out
+        groups = [sort_group]
+        for field, label in self._FILTER_FIELDS:
+            values = box.get(field)
+            if values:
+                groups.append({"key": field, "name": label, "value": values})
+        # 各频道共用筛选组，复制引用即可
+        return {cid: list(groups) for cid, _ in self._CHANNELS}
 
     def _load_filters(self, seed_data=None):
         if self._filter_cache_data is not None:
             return self._filter_cache_data
 
+        today = time.strftime("%Y%m%d")
         path = self._filter_cache_file
         if path and os.path.exists(path):
             try:
                 with open(path, encoding="utf-8") as f:
                     cached = json.load(f)
-                if cached.get("date") == time.strftime("%Y%m%d") and isinstance(cached.get("filters"), dict):
+                if cached.get("date") == today and isinstance(cached.get("filters"), dict):
                     self._filter_cache_data = cached["filters"]
                     return self._filter_cache_data
             except Exception:
@@ -247,7 +274,7 @@ class Spider:
         if path:
             try:
                 with open(path, "w", encoding="utf-8") as f:
-                    json.dump({"date": time.strftime("%Y%m%d"), "filters": out}, f, ensure_ascii=False)
+                    json.dump({"date": today, "filters": out}, f, ensure_ascii=False)
             except Exception:
                 pass
         return out
@@ -256,10 +283,19 @@ class Spider:
     def _fetch_hot_raw(self):
         if self._hot_raw is None:
             try:
-                self._hot_raw = self._cate_json(page_size=self._PAGE_SIZE, sort="hot") or {}
+                self._hot_raw = self._cate_json(page_size=self._PAGE_SIZE, sort="hot")
             except Exception:
                 self._hot_raw = {}
         return self._hot_raw
+
+    def _get_home_cards(self, raw):
+        cards = self._cards(raw.get("list") or [])
+        if not cards:
+            try:
+                cards = self._cards_from_html(self._get("/"))
+            except Exception:
+                cards = []
+        return cards
 
     def homeContent(self, filter=None):
         raw = self._fetch_hot_raw()
@@ -268,27 +304,14 @@ class Spider:
         except Exception:
             self.filters = {cid: [] for cid, _ in self._CHANNELS}
 
-        cards = self._cards(raw.get("list") or [])
-        # 若 API 列表为空，尝试降级抓取网页首页 HTML
-        if not cards:
-            try:
-                html = self._get("/")
-                cards = self._cards_from_html(html)
-            except Exception:
-                cards = []
-
-        return {"class": self.categories, "list": cards, "filters": self.filters}
+        return {
+            "class": self.categories,
+            "list": self._get_home_cards(raw),
+            "filters": self.filters,
+        }
 
     def homeVideoContent(self):
-        raw = self._fetch_hot_raw()
-        cards = self._cards(raw.get("list") or [])
-        if not cards:
-            try:
-                html = self._get("/")
-                cards = self._cards_from_html(html)
-            except Exception:
-                cards = []
-        return {"list": cards}
+        return {"list": self._get_home_cards(self._fetch_hot_raw())}
 
     # ---------- 分类列表 ----------
     def categoryContent(self, tid, pg=1, filter=None, extend=None):
@@ -311,24 +334,18 @@ class Spider:
         except Exception:
             data = {}
 
-        cards = self._cards((data or {}).get("list") or [])
-        # 降级：若第 1 页接口未返回数据，尝试解析分类页 HTML
+        cards = self._cards(data.get("list") or [])
         if not cards and page == 1:
             try:
-                html = self._get(f"/video/list?channel_id={urllib.parse.quote(tid)}")
-                cards = self._cards_from_html(html)
+                cards = self._cards_from_html(self._get(f"/video/list?channel_id={quote(tid)}"))
             except Exception:
                 cards = []
 
-        data = data or {}
-        total = data.get("total_count") or len(cards)
-        cur = self._safe_page(data.get("current_page"), page)
-        pcount = self._safe_page(data.get("total_page"), 1)
         return {
-            "page": cur,
-            "pagecount": pcount,
+            "page": self._safe_page(data.get("current_page"), page),
+            "pagecount": self._safe_page(data.get("total_page"), 1),
             "limit": self._PAGE_SIZE,
-            "total": total,
+            "total": data.get("total_count") or len(cards),
             "list": cards,
         }
 
@@ -347,10 +364,10 @@ class Spider:
             "sorttype": "desc",
             "type": "",
         })
-        ref = f"{self.host.rstrip('/')}/video/search-result?keyword={urllib.parse.quote(key)}"
+        ref = f"{self.host}/video/search-result?keyword={quote(key)}"
         try:
-            html = self._get("/video/refresh-video?" + q, xhr=True, referer=ref)
-            cards = self._cards_from_html(html)
+            html_text = self._get(f"/video/refresh-video?{q}", xhr=True, referer=ref)
+            cards = self._cards_from_html(html_text)
         except Exception:
             cards = []
 
@@ -382,7 +399,7 @@ class Spider:
             return {"list": [self._empty_vod("")]}
 
         try:
-            page = self._get("/video/detail?video_id=" + urllib.parse.quote(vid))
+            page = self._get(f"/video/detail?video_id={quote(vid)}")
         except Exception:
             return {"list": [self._empty_vod(vid)]}
 
@@ -397,11 +414,8 @@ class Spider:
                 if not isinstance(ch, dict):
                     continue
                 ru = ch.get("resource_url")
-                if not isinstance(ru, dict):
-                    continue
-                url = ru.get(key)
-                if url:
-                    eps.append(f"{self._ep_name(ch, idx)}${str(url).strip()}")
+                if isinstance(ru, dict) and ru.get(key):
+                    eps.append(f"{self._ep_name(ch, idx)}${str(ru[key]).strip()}")
             if eps:
                 names.append(name)
                 groups.append("#".join(eps))
@@ -439,8 +453,6 @@ class Spider:
             return []
 
     def _match_bracket(self, s, start):
-        if not isinstance(s, str) or start < 0 or start >= len(s):
-            return -1
         depth = 0
         in_str = False
         esc = False
@@ -468,21 +480,18 @@ class Spider:
         if not isinstance(page, str):
             page = ""
         try:
-            name = ""
-            m = re.search(r'<div class="play-name"[^>]*>\s*([^<]{1,80}?)\s*</div>', page)
-            if m:
-                name = self._text(m.group(1))
+            m = self._RE_DETAIL_NAME.search(page)
+            name = self._text(m.group(1)) if m else ""
             if not name:
-                m = re.search(r"<title>\s*(.*?)\s*-\s*如意视频", page, re.S)
+                m = self._RE_DETAIL_TITLE.search(page)
                 name = self._text(m.group(1)) if m else vid
 
             tags = []
-            m = re.search(r'<div class="GNbox-type"[^>]*>([\s\S]*?)</div>', page)
+            m = self._RE_DETAIL_TAGS.search(page)
             if m:
-                tags = [self._text(x) for x in re.findall(r"<span[^>]*>([\s\S]*?)</span>", m.group(1))]
-            tags = [t for t in tags if t]
+                tags = [t for t in (self._text(x) for x in self._RE_SPAN.findall(m.group(1))) if t]
 
-            year = next((t for t in tags if re.fullmatch(r"\d{4}", t)), "")
+            year = next((t for t in tags if len(t) == 4 and t.isdigit()), "")
             area = ""
             cls = []
             for t in tags:
@@ -493,15 +502,11 @@ class Spider:
                 else:
                     cls.append(t)
 
-            pic = ""
-            m = re.search(r'<div class="GNbox-xq-img"[\s\S]{0,400}?originalSrc="([^"]+)"', page)
-            if m:
-                pic = self._fix_url(m.group(1))
+            m = self._RE_DETAIL_PIC.search(page)
+            pic = self._fix_url(m.group(1)) if m else ""
 
-            score = ""
-            m = re.search(r'<div class="GNbox-PF"[^>]*>\s*<span>([\d.]+)</span>', page)
-            if m:
-                score = m.group(1)
+            m = self._RE_DETAIL_SCORE.search(page)
+            score = m.group(1) if m else ""
 
             return {
                 "name": name,
@@ -521,7 +526,7 @@ class Spider:
             }
 
     def _field(self, page, label):
-        m = re.search(label + r"[：:]\s*<span>\s*([\s\S]*?)\s*</span>", page)
+        m = re.search(rf"{label}[：:]\s*<span>\s*([\s\S]*?)\s*</span>", page)
         return self._text(m.group(1)) if m else ""
 
     def _ep_name(self, ch, index):
@@ -539,9 +544,9 @@ class Spider:
         try:
             from com.github.catvod import Proxy as _CatProxy
             try:
-                return str(_CatProxy.getUrl(local)) + "?do=py"
+                return f"{_CatProxy.getUrl(local)}?do=py"
             except Exception:
-                return str(_CatProxy.getUrl()) + "?do=py"
+                return f"{_CatProxy.getUrl()}?do=py"
         except Exception:
             return "http://127.0.0.1:9978/proxy?do=py"
 
@@ -551,25 +556,23 @@ class Spider:
         u = f"{root}{sep}type={kind}&url={quote(str(url or ''), safe='')}"
         ref = str(referer or "").strip()
         if ref.startswith("http"):
-            u += "&referer=" + quote(ref, safe="")
+            u += f"&referer={quote(ref, safe='')}"
         return u
 
-    def _media_header(self, url="", referer=""):
-        ua = self.headers.get("User-Agent") or self._UA
+    def _media_header(self, referer=""):
         ref = str(referer or "").strip()
-        base = self.host.rstrip("/")
         return {
-            "User-Agent": ua,
+            "User-Agent": self.ua,
             "Accept": "*/*",
             "Accept-Language": "zh-CN,zh;q=0.9",
-            "Origin": base,
-            "Referer": ref if ref.startswith("http") else (base + "/"),
+            "Origin": self.host,
+            "Referer": ref if ref.startswith("http") else f"{self.host}/",
         }
 
     def _fetch_bin(self, url, head, timeout=15):
         for _ in range(3):
             try:
-                r = self.session.get(url, headers=head, timeout=timeout, verify=False)
+                r = self.session.get(url, headers=head, timeout=timeout)
                 if r.status_code == 200 and r.content:
                     return r
             except Exception:
@@ -577,28 +580,29 @@ class Spider:
         return None
 
     def _sub_url(self, url, body):
-        m = re.search(r'#EXT-X-STREAM-INF[^\n]*\n\s*([^\n#]+)', body or "")
+        m = self._RE_STREAM_INF.search(body or "")
         if not m:
             return ""
         path = m.group(1).strip()
         return path if path.startswith("http") else urljoin(url, path)
 
     def _playlist(self, url, head):
-        r = self._fetch_bin(url, head, 20)
+        # 优先命中缓存的子播放列表，减少二次请求延迟
+        target_url = self._mcache.get(url, url)
+        r = self._fetch_bin(target_url, head, 20)
         if r is None:
-            return url, ""
+            return target_url, ""
         text = r.text or ""
-        if "#EXTINF" not in text:
-            return url, text
-        if "#EXT-X-STREAM-INF" not in text:
-            return url, text
-        sub = self._sub_url(url, text)
+        if "#EXTINF" not in text or "#EXT-X-STREAM-INF" not in text:
+            return target_url, text
+
+        sub = self._sub_url(target_url, text)
         if not sub:
-            return url, text
+            return target_url, text
         r2 = self._fetch_bin(sub, head, 20)
         t2 = r2.text if r2 is not None else ""
         if r2 is None or "#EXTINF" not in t2:
-            return url, text
+            return target_url, text
         self._mcache[url] = sub
         return sub, t2
 
@@ -606,44 +610,40 @@ class Spider:
         root = self.getProxyUrl(True) or "http://127.0.0.1:9978/proxy?do=py"
         sep = "&" if "?" in root else "?"
         ref = str(referer or "").strip()
-        if not ref.startswith("http"):
-            ref = ""
+        ref_suffix = f"&referer={quote(ref, safe='')}" if ref.startswith("http") else ""
+
+        def _rp(m):
+            v = m.group(2)
+            if not v.startswith("http"):
+                v = urljoin(base, v)
+            return m.group(1) + self._proxy_url(v, "media", ref if ref_suffix else "") + m.group(3)
 
         out = []
-        for raw in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        for raw in (text or "").splitlines():
             line = raw.strip()
             if not line:
                 out.append("")
                 continue
             if line.startswith("#"):
                 if "URI=" in line:
-                    def _rp(m):
-                        v = m.group(2)
-                        if not v.startswith("http"):
-                            v = urljoin(base, v)
-                        return m.group(1) + self._proxy_url(v, "media", ref) + m.group(3)
-                    line = re.sub(r'(URI=")([^"]+)(")', _rp, line)
+                    line = self._RE_M3U8_URI.sub(_rp, line)
                 out.append(line)
                 continue
             seg_url = line if line.startswith("http") else urljoin(base, line)
-            ts_proxy = f"{root}{sep}type=ts&url={quote(seg_url, safe='')}"
-            if ref:
-                ts_proxy += "&referer=" + quote(ref, safe="")
-            out.append(ts_proxy)
+            out.append(f"{root}{sep}type=ts&url={quote(seg_url, safe='')}{ref_suffix}")
 
-        body = "\n".join(out)
-        return body if body.endswith("\n") else body + "\n"
+        return "\n".join(out) + "\n"
 
     def playerContent(self, flag, id, vipFlags=None):
         url = str(id or "").strip()
         if url.startswith("//"):
-            url = "https:" + url
+            url = f"https:{url}"
         if not url or not self._is_media(url):
             return {"parse": 1, "jx": 0, "playUrl": "", "url": url, "header": self._media_header()}
 
-        base_ref = self.host.rstrip("/") + "/"
+        base_ref = f"{self.host}/"
         try:
-            base, body = self._playlist(url, self._media_header(url, base_ref))
+            base, body = self._playlist(url, self._media_header(base_ref))
         except Exception:
             base, body = url, ""
 
@@ -653,7 +653,7 @@ class Spider:
             "jx": 0,
             "playUrl": "",
             "url": self._proxy_url(target, "m3u8", base_ref),
-            "header": self._media_header(target, base_ref),
+            "header": self._media_header(base_ref),
             "format": "application/x-mpegURL",
         }
 
@@ -664,32 +664,21 @@ class Spider:
             if not isinstance(param, dict):
                 param = {}
 
-            kind = param.get("type") or param.get("action") or param.get("do") or ""
-            if isinstance(kind, list):
-                kind = kind[0] if kind else ""
-            kind = str(kind or "").strip().lower()
-
-            url = param.get("url") or ""
-            if isinstance(url, list):
-                url = url[0] if url else ""
-            url = unquote(str(url or "")).replace("\\/", "/").strip()
-
-            referer = param.get("referer") or param.get("ref") or ""
-            if isinstance(referer, list):
-                referer = referer[0] if referer else ""
-            referer = unquote(str(referer or "")).strip()
+            kind = self._first_str(param.get("type") or param.get("action") or param.get("do")).lower()
+            url = unquote(self._first_str(param.get("url"))).replace("\\/", "/").strip()
+            referer = unquote(self._first_str(param.get("referer") or param.get("ref"))).strip()
 
             if not url:
                 return [404, "text/plain", "Not Found"]
             if url.startswith("//"):
-                url = "https:" + url
+                url = f"https:{url}"
             if not url.startswith("http"):
                 return [404, "text/plain", "Unsupported"]
 
             if not kind or kind in ("py", "proxy", "media"):
                 kind = "m3u8" if "m3u8" in url.lower() else "ts"
 
-            head = self._media_header(url, referer)
+            head = self._media_header(referer)
             if kind == "m3u8" or ".m3u8" in url.lower():
                 base, body = self._playlist(url, head)
                 if not body:
@@ -700,7 +689,7 @@ class Spider:
             r = self._fetch_bin(url, head, 20)
             if r is None or not r.content:
                 return [404, "text/plain", "Fetch Failed"]
-            body = bytes(r.content)
+            body = r.content
             mime = "video/mp2t" if body[:1] == b"\x47" else "application/octet-stream"
             return [200, mime, body]
         except Exception:
@@ -733,6 +722,12 @@ class Spider:
         return None
 
     # ---------- 辅助 ----------
+    @staticmethod
+    def _first_str(val):
+        if isinstance(val, (list, tuple)):
+            val = val[0] if val else ""
+        return "" if val is None else str(val).strip()
+
     def _fix_url(self, url):
         if url is None:
             return ""
@@ -740,22 +735,23 @@ class Spider:
         if not url:
             return ""
         if url.startswith("//"):
-            return "https:" + url
+            return f"https:{url}"
         if url.startswith("/"):
-            return self.host.rstrip("/") + url
+            return f"{self.host}{url}"
         return url
 
-    def _safe_page(self, pg, default=1):
+    @staticmethod
+    def _safe_page(pg, default=1):
         try:
-            return max(int(str(pg if pg is not None else default).strip() or default), 1)
+            if pg is None:
+                return default
+            s = str(pg).strip()
+            return max(int(s), 1) if s else default
         except Exception:
             return default
 
     def _ext(self, extend, key):
-        v = (extend or {}).get(key, "")
-        if isinstance(v, (list, tuple)):
-            v = v[0] if v else ""
-        return "" if v is None else str(v).strip()
+        return self._first_str((extend or {}).get(key, ""))
 
     def liveContent(self, url):
         return ""
@@ -766,14 +762,8 @@ class Spider:
     def _text(self, s):
         if s is None:
             return ""
-        s = re.sub(r"<[^>]+>", " ", str(s))
-        s = (s.replace("&nbsp;", " ")
-              .replace("&amp;", "&")
-              .replace("&quot;", '"')
-              .replace("&#39;", "'")
-              .replace("&lt;", "<")
-              .replace("&gt;", ">"))
-        return re.sub(r"\s+", " ", s).strip()
+        cleaned = self._RE_HTML_TAG.sub(" ", html.unescape(str(s)))
+        return self._RE_SPACES.sub(" ", cleaned).strip()
 
     def _cards(self, items):
         out = []
@@ -783,16 +773,14 @@ class Spider:
         for it in items:
             if not isinstance(it, dict):
                 continue
-            vid = it.get("video_id") or it.get("id") or it.get("vod_id")
-            vid = "" if vid is None else str(vid).strip()
+            vid = str(it.get("video_id") or it.get("id") or it.get("vod_id") or "").strip()
             if not vid or vid in seen:
                 continue
             seen.add(vid)
 
             name = it.get("video_name") or it.get("name") or it.get("vod_name") or ""
             pic = it.get("cover") or it.get("pic") or it.get("vod_pic") or it.get("img") or ""
-            remark = it.get("score") or it.get("vod_remarks") or ""
-            remark = "" if remark is None else str(remark).strip()
+            remark = str(it.get("score") or it.get("vod_remarks") or "").strip()
             hot = "" if it.get("play_times") is None else str(it.get("play_times")).strip()
 
             out.append({
@@ -809,28 +797,33 @@ class Spider:
             })
         return out
 
-    def _cards_from_html(self, html):
+    def _cards_from_html(self, html_str):
         out = []
         seen = set()
-        if not isinstance(html, str) or not html:
+        if not isinstance(html_str, str) or not html_str:
             return out
-        blocks = html.split('<li class="Movie-list">')[1:]
+        blocks = html_str.split('<li class="Movie-list">')[1:]
         if not blocks:
-            blocks = re.findall(r'<li[^>]*class="[^"]*Movie-list[^"]*"[\s\S]{0,4000}?</li>', html)
+            blocks = self._RE_BLOCK_LI.findall(html_str)
         for blk in blocks:
-            vid = re.search(r'video_id=(\d+)', blk)
-            if not vid or vid.group(1) in seen:
+            vid = self._RE_VID.search(blk)
+            if not vid:
                 continue
-            seen.add(vid.group(1))
-            name = re.search(r'Movie-name01[^>]*>\s*([^<]+)', blk)
-            pic = re.search(r'(?:originalSrc|data-src|src)="([^"]+\.(?:jpg|jpeg|png|webp|gif)[^"]*)"', blk)
-            score = re.search(r'class="oth-time"[\s\S]{0,160}?>\s*([\d.]+)\s*<', blk)
-            cat = re.search(r'<ul[^>]*class="[^"]*Movie-type[^"]*"[\s\S]*?</ul>', blk)
-            actor = re.search(r'Movie-star[\s\S]{0,2000}?主演[：:]\s*([\s\S]{0,600}?)</div>', blk)
-            intro = re.search(r'Movie-content[\s\S]{0,2400}?简介[：:]\s*([\s\S]{0,900}?)</span>', blk)
-            hot = re.search(r'热度[：:]\s*([\d.]+)', blk)
+            vid_str = vid.group(1)
+            if vid_str in seen:
+                continue
+            seen.add(vid_str)
+
+            name = self._RE_CARD_NAME.search(blk)
+            pic = self._RE_CARD_PIC.search(blk)
+            score = self._RE_CARD_SCORE.search(blk)
+            cat = self._RE_CARD_CAT.search(blk)
+            actor = self._RE_CARD_ACTOR.search(blk)
+            intro = self._RE_CARD_INTRO.search(blk)
+            hot = self._RE_CARD_HOT.search(blk)
+
             out.append({
-                "vod_id": vid.group(1),
+                "vod_id": vid_str,
                 "vod_name": self._text(name.group(1)) if name else "",
                 "vod_pic": self._fix_url(pic.group(1)) if pic else "",
                 "vod_remarks": f"评分{score.group(1)}" if score else (f"热度{hot.group(1)}" if hot else ""),
