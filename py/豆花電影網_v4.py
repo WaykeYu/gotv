@@ -20,29 +20,18 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 class Spider(Spider):
     VIDEO_EXTS = ('.m3u8', '.mp4', '.flv', '.ts', '.mkv', '.avi', '.mov')
-    DEFAULT_SION_ID = "6b0d01fe723c646cb74cf298"
 
     def __init__(self):
         self.name = "dhdyw"
         self.host = "https://dhvideo.cc"
         self.cdn = "https://pic2.tupian.click"
-        self.sion_id = self.DEFAULT_SION_ID
-        # 完整还原浏览器请求头，并锁定 Accept-Encoding 为 requests 原生可解码的 gzip, deflate
+        self.sion_id = ""
         self.header = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
             'Accept-Encoding': 'gzip, deflate',
             'Accept-Language': 'zh-TW,zh;q=0.9,zh-CN;q=0.8,en;q=0.7',
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache',
             'Referer': f"{self.host}/",
-            'Sec-Ch-Ua': '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
-            'Sec-Ch-Ua-Mobile': '?0',
-            'Sec-Ch-Ua-Platform': '"Windows"',
-            'Sec-Fetch-Dest': 'document',
-            'Sec-Fetch-Mode': 'navigate',
-            'Sec-Fetch-Site': 'same-origin',
-            'Upgrade-Insecure-Requests': '1',
         }
         self._cat_map = {
             "1": "dianying",     # 电影
@@ -75,12 +64,25 @@ class Spider(Spider):
         if extend and isinstance(extend, str) and extend.startswith('http'):
             self.host = extend.rstrip('/')
 
-    def _sync_sion_id(self, text):
+    def _extract_sion_id(self, text):
         if not text:
-            return
+            return ''
         m = re.search(r'sion_id=([0-9a-fA-F]{24})', text)
-        if m:
-            self.sion_id = m.group(1)
+        return m.group(1) if m else ''
+
+    def _reset_and_init_session(self):
+        """清空旧 Cookie 与旧 sion_id，重新访问首页建立全新有效会话"""
+        self.session.cookies.clear()
+        self.sion_id = ""
+        try:
+            r = self.session.get(f"{self.host}/", timeout=15, allow_redirects=True, verify=False)
+            r.encoding = 'utf-8'
+            sid = self._extract_sion_id(r.url) or self._extract_sion_id(r.text)
+            if sid:
+                self.sion_id = sid
+            return r.text
+        except Exception:
+            return ''
 
     def _get(self, url, params=None, allow_redirects=True, timeout=15):
         r = self.session.get(
@@ -91,8 +93,10 @@ class Spider(Spider):
             verify=False,
         )
         r.encoding = 'utf-8'
-        self._sync_sion_id(r.url)
-        self._sync_sion_id(r.text)
+        if not self.sion_id:
+            sid = self._extract_sion_id(r.url) or self._extract_sion_id(r.text)
+            if sid:
+                self.sion_id = sid
         return r.text
 
     def _fix_url(self, url, base=None):
@@ -106,7 +110,6 @@ class Spider(Spider):
         return url
 
     def _fix_pic(self, url):
-        """补全封面图片地址，并附加防盗链 Referer 参数供播放器加载"""
         if not url:
             return ''
         url = url.strip()
@@ -117,12 +120,15 @@ class Spider(Spider):
             return f"{full_url}@Referer={self.host}/"
         return full_url
 
-    def _build_url(self, cat_en, **params):
-        qs = {"sion_id": self.sion_id}
+    def _build_url(self, cat_en, include_sion=True, **params):
+        qs = {}
+        if include_sion and self.sion_id:
+            qs["sion_id"] = self.sion_id
         for k, v in params.items():
             if v is not None and v != "":
                 qs[k] = v
-        return f"{self.host}/{cat_en}.html?{urllib.parse.urlencode(qs)}"
+        base = f"{self.host}/{cat_en}.html"
+        return f"{base}?{urllib.parse.urlencode(qs)}" if qs else base
 
     # ==================== 列表解析 ====================
 
@@ -148,7 +154,6 @@ class Spider(Spider):
                 return None
             vod_id = m.group(1)
 
-            # 图片
             vod_pic = ''
             for img in (target_a.xpath('.//img') or card.xpath('.//img')):
                 pic = (img.get('src') or img.get('data-src') or '').strip()
@@ -156,7 +161,6 @@ class Spider(Spider):
                     vod_pic = self._fix_pic(pic)
                     break
 
-            # 标题
             vod_name = ''
             for xpath_expr in ('.//h3/a/text()', './/h3//text()', './/h2//text()'):
                 nodes = card.xpath(xpath_expr)
@@ -171,11 +175,9 @@ class Spider(Spider):
             if not vod_name:
                 return None
 
-            # 备注（badge）
             badge = card.xpath('.//span[contains(@class, "bg-black")]/text()')
             vod_remarks = badge[0].strip() if badge else ''
 
-            # 类型与年份
             type_text = card.xpath('.//div[contains(@class, "truncate")]/text()')
             vod_type = type_text[0].strip() if type_text else ''
 
@@ -207,13 +209,11 @@ class Spider(Spider):
             if root is None:
                 return []
 
-            # 1. 主路径：原始 grid 容器内的 group 卡片
             cards = root.xpath(
                 '//div[contains(@class, "grid-cols")]'
                 '/div[contains(@class, "flex flex-col") and contains(@class, "group")]'
             )
 
-            # 2. 备选路径：所有包含 aspect- 封面链接的父级卡片
             if not cards:
                 seen_elems = set()
                 for link in root.xpath('//a[contains(@class, "aspect-")]'):
@@ -222,7 +222,6 @@ class Spider(Spider):
                         seen_elems.add(id(parent))
                         cards.append(parent)
 
-            # 3. 兜底路径：直接定位包含 /movie/ 或 /tv/ 链接的卡片容器
             if not cards:
                 seen_elems = set()
                 for link in root.xpath('//a[contains(@href, "/movie/") or contains(@href, "/tv/")]'):
@@ -341,11 +340,19 @@ class Spider(Spider):
 
     def homeVideoContent(self):
         try:
-            html = self._get(f"{self.host}/?sion_id={self.sion_id}")
+            if not self.sion_id:
+                home_html = self._reset_and_init_session()
+                videos = self._parse_video_list(home_html)
+                if videos:
+                    return {"list": videos}
+
+            html = self._get(f"{self.host}/", params={"sion_id": self.sion_id} if self.sion_id else None)
             videos = self._parse_video_list(html)
             if not videos:
-                self._get(f"{self.host}/")
-                html = self._get(self._build_url("dianying", sort_field="play_hot"))
+                home_html = self._reset_and_init_session()
+                videos = self._parse_video_list(home_html)
+            if not videos:
+                html = self._get(self._build_url("dianying", include_sion=False, sort_field="play_hot"))
                 videos = self._parse_video_list(html)
             return {"list": videos}
         except Exception:
@@ -367,28 +374,30 @@ class Spider(Spider):
             page_num = max(int(pg), 1)
             page_zero = page_num - 1
 
-            url = self._build_url(
-                cat_en,
-                page=str(page_zero) if page_zero > 0 else None,
-                area=extend.get('area', ''),
-                **{"class": extend.get('class', '')},
-                year=extend.get('year', ''),
-                sort_field=extend.get('order', ''),
-            )
-            html = self._get(url)
+            query_kwargs = {
+                "page": str(page_zero) if page_zero > 0 else None,
+                "area": extend.get('area', ''),
+                "class": extend.get('class', ''),
+                "year": extend.get('year', ''),
+                "sort_field": extend.get('order', ''),
+            }
+
+            # 第 1 步：确保拥有当前 session 的 sion_id
+            if not self.sion_id:
+                self._reset_and_init_session()
+
+            html = self._get(self._build_url(cat_en, include_sion=True, **query_kwargs))
             videos = self._parse_video_list(html)
 
+            # 第 2 步：若带 sion_id 返回空，尝试不带 sion_id（纯 Cookie 会话请求）
             if not videos:
-                self._get(f"{self.host}/")
-                url = self._build_url(
-                    cat_en,
-                    page=str(page_zero) if page_zero > 0 else None,
-                    area=extend.get('area', ''),
-                    **{"class": extend.get('class', '')},
-                    year=extend.get('year', ''),
-                    sort_field=extend.get('order', ''),
-                )
-                html = self._get(url)
+                html = self._get(self._build_url(cat_en, include_sion=False, **query_kwargs))
+                videos = self._parse_video_list(html)
+
+            # 第 3 步：若仍为空，彻底重建 Session 再试一次
+            if not videos:
+                self._reset_and_init_session()
+                html = self._get(self._build_url(cat_en, include_sion=True, **query_kwargs))
                 videos = self._parse_video_list(html)
 
             total_pages = self._parse_pagecount(html)
@@ -412,21 +421,25 @@ class Spider(Spider):
             if vod_id.endswith('.html'):
                 vod_id = vod_id[:-5]
 
+            if not self.sion_id:
+                self._reset_and_init_session()
+
             html = ''
             for prefix in ('movie', 'tv'):
-                test_url = f"{self.host}/{prefix}/{vod_id}.html?sion_id={self.sion_id}"
+                qs = f"?sion_id={self.sion_id}" if self.sion_id else ""
+                test_url = f"{self.host}/{prefix}/{vod_id}.html{qs}"
                 try:
                     r = self.session.get(test_url, timeout=15, allow_redirects=False, verify=False)
                     if r.status_code == 200:
                         r.encoding = 'utf-8'
-                        self._sync_sion_id(r.text)
-                        html = r.text
-                        break
+                        if '<h1' in r.text:
+                            html = r.text
+                            break
                 except Exception:
                     continue
 
             if not html:
-                html = self._get(f"{self.host}/movie/{vod_id}.html?sion_id={self.sion_id}")
+                html = self._get(f"{self.host}/movie/{vod_id}.html")
 
             root = etree.HTML(html)
             if root is None:
@@ -763,17 +776,21 @@ class Spider(Spider):
     def searchContent(self, key, quick, pg='1'):
         try:
             page_num = max(int(pg), 1)
+            if not self.sion_id:
+                self._reset_and_init_session()
+
             params = {
                 "name": key,
                 "page": str(page_num - 1),
                 "sort_field": "_id",
-                "sion_id": self.sion_id,
             }
+            if self.sion_id:
+                params["sion_id"] = self.sion_id
+
             html = self._get(f"{self.host}/s.html", params=params)
             videos = self._parse_video_list(html)
             if not videos:
-                self._get(f"{self.host}/")
-                params["sion_id"] = self.sion_id
+                params.pop("sion_id", None)
                 html = self._get(f"{self.host}/s.html", params=params)
                 videos = self._parse_video_list(html)
 
