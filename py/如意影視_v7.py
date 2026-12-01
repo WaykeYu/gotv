@@ -60,7 +60,7 @@ class Spider:
     _RE_PLAYER_AAAA = re.compile(r"var\s+player_aaaa\s*=\s*(\{[^\n;]+\})", re.I)
     _RE_RAW_MEDIA = re.compile(r'["\'](https?://[^"\'\s<>]+?\.(?:m3u8|mp4)(?:\?[^"\'\s<>]*)?)["\']', re.I)
     _RE_STREAM_INF = re.compile(r"#EXT-X-STREAM-INF[^\n]*\n\s*([^\n#]+)")
-    _RE_M3U8_URI = re.compile(r'(URI=")([^"]+)(")')
+    _RE_PLAY_SID = re.compile(r"(/sid/)(\d+)(/nid/)", re.I)
 
     def __init__(self):
         self.host = "https://www.rytv.tv"
@@ -302,13 +302,19 @@ class Spider:
         }]}
 
     def _maccms_playlists(self, page, vid):
+        # 提取所有可能的线路标签
         tab_names = re.findall(
-            r'<(?:a|li|span|h3|h4)\b[^>]*class="[^"]*(?:tab|play-from|hl-tabs-btn|nav-link|from)[^"]*"[^>]*>([\s\S]*?)</(?:a|li|span|h3|h4)>',
+            r'<(?:a|li|span|h3|h4|div)\b[^>]*class="[^"]*(?:tab|play-from|hl-tabs-btn|nav-link|from|channel)[^"]*"[^>]*>([\s\S]*?)</(?:a|li|span|h3|h4|div)>',
             page,
             re.I,
         )
-        clean_tabs = [self._text(t) for t in tab_names if 1 <= len(self._text(t)) <= 20]
+        clean_tabs = []
+        for t in tab_names:
+            txt = self._text(t)
+            if 1 <= len(txt) <= 20 and txt not in clean_tabs and txt not in ("播放", "简介", "详情", "评论"):
+                clean_tabs.append(txt)
 
+        # 宽容匹配所有指向该 vid 的播放页链接
         all_links = re.findall(
             rf'<a\b[^>]*?\bhref=["\']([^"\']*?(?:/vod/play/[^"\']*?id/{re.escape(vid)}[^"\']*|/vodplay/{re.escape(vid)}-\d+-\d+\.html))["\'][^>]*>([\s\S]*?)</a>',
             page,
@@ -319,7 +325,7 @@ class Spider:
         sid_order = []
         for href, raw_title in all_links:
             ep_title = self._text(raw_title)
-            if not ep_title or ep_title in ("立即播放", "播放", "在线观看"):
+            if not ep_title or ep_title in ("立即播放", "播放", "在线观看", "马上播放"):
                 continue
             sid_m = re.search(r"(?:/sid/|-)(\d+)(?:/nid/|-)", href)
             sid = sid_m.group(1) if sid_m else "1"
@@ -372,7 +378,7 @@ class Spider:
         m = re.search(rf"{label}[：:]\s*(?:<[^>]+>)*\s*([\s\S]*?)\s*</(?:span|p|div|li)>", page)
         return self._text(m.group(1)) if m else ""
 
-    # ---------- 播放（直连真实流媒体，避免 127.0.0.1:9978 端口未监听报错） ----------
+    # ---------- 播放与死链自动切换 ----------
     def _media_header(self, referer=""):
         ref = str(referer or "").strip()
         return {
@@ -383,16 +389,6 @@ class Spider:
             "Referer": ref if ref.startswith("http") else f"{self.host}/",
         }
 
-    def _fetch_bin(self, url, head, timeout=15):
-        for _ in range(3):
-            try:
-                r = self.session.get(url, headers=head, timeout=timeout)
-                if r.status_code == 200 and r.content:
-                    return r
-            except Exception:
-                continue
-        return None
-
     def _sub_url(self, url, body):
         m = self._RE_STREAM_INF.search(body or "")
         if not m:
@@ -400,22 +396,38 @@ class Spider:
         path = m.group(1).strip()
         return path if path.startswith("http") else urljoin(url, path)
 
-    def _resolve_sub_playlist(self, url, head):
-        """若为主播放列表(Master M3U8)，直接解析出子播放列表直链，加快播放器起播"""
+    def _check_and_resolve_media(self, url, head):
+        """
+        验证流媒体直链是否有效（排除 404 死链），若是 Master M3U8 则自动解析出子播放列表。
+        返回: (是否有效, 最终可用 URL)
+        """
+        if not url:
+            return False, ""
         if url in self._mcache:
-            return self._mcache[url]
-        r = self._fetch_bin(url, head, 15)
-        if r is None:
-            return url
-        text = r.text or ""
-        if "#EXT-X-STREAM-INF" in text:
-            sub = self._sub_url(url, text)
-            if sub:
-                if len(self._mcache) > 100:
-                    self._mcache.clear()
-                self._mcache[url] = sub
-                return sub
-        return url
+            return True, self._mcache[url]
+        try:
+            r = self.session.get(url, headers=head, timeout=10, stream=True)
+            status = r.status_code
+            if status != 200:
+                r.close()
+                return False, ""
+            if ".m3u8" in url.lower():
+                text = r.text or ""
+                r.close()
+                if "#EXTM3U" not in text:
+                    return False, ""
+                if "#EXT-X-STREAM-INF" in text:
+                    sub = self._sub_url(url, text)
+                    if sub:
+                        if len(self._mcache) > 100:
+                            self._mcache.clear()
+                        self._mcache[url] = sub
+                        return True, sub
+                return True, url
+            r.close()
+            return True, url
+        except Exception:
+            return False, ""
 
     def _extract_media_from_play_page(self, play_url):
         play_html = self._get(play_url)
@@ -440,6 +452,29 @@ class Spider:
             return raw_m.group(1).replace("\\/", "/"), ""
         return "", ""
 
+    def _resolve_single_play_page(self, play_page_url):
+        """解析单个播放页，返回 (是否为直链, 可用媒体地址, Referer)"""
+        try:
+            extracted_url, _ = self._extract_media_from_play_page(play_page_url)
+            if not extracted_url:
+                return False, "", play_page_url
+
+            ref = play_page_url
+            if not self._is_media(extracted_url) and extracted_url.startswith("http"):
+                sub_html = self._get(extracted_url, referer=play_page_url)
+                sub_m = self._RE_RAW_MEDIA.search(sub_html)
+                if sub_m:
+                    ref = extracted_url
+                    extracted_url = sub_m.group(1).replace("\\/", "/")
+
+            if self._is_media(extracted_url):
+                ok, final_url = self._check_and_resolve_media(extracted_url, self._media_header(ref))
+                if ok:
+                    return True, final_url, ref
+        except Exception:
+            pass
+        return False, "", play_page_url
+
     def playerContent(self, flag, id, vipFlags=None):
         url = str(id or "").strip()
         if url.startswith("//"):
@@ -448,18 +483,44 @@ class Spider:
         play_page_ref = f"{self.host}/"
         if "/vod/play/" in url or "/vodplay/" in url:
             play_page_ref = url if url.startswith("http") else self._fix_url(url)
-            try:
-                extracted_url, _ = self._extract_media_from_play_page(play_page_ref)
-                if extracted_url:
-                    url = extracted_url
-                    if not self._is_media(url) and url.startswith("http"):
-                        sub_html = self._get(url, referer=play_page_ref)
-                        sub_m = self._RE_RAW_MEDIA.search(sub_html)
-                        if sub_m:
-                            play_page_ref = url
-                            url = sub_m.group(1).replace("\\/", "/")
-            except Exception:
-                pass
+
+            # 1. 优先解析用户点击的当前线路
+            ok, valid_url, ref = self._resolve_single_play_page(play_page_ref)
+            if ok:
+                return {
+                    "parse": 0,
+                    "jx": 0,
+                    "playUrl": "",
+                    "url": valid_url,
+                    "header": self._media_header(ref),
+                }
+
+            # 2. 若当前线路返回 404 死链（如旧 CDN 节点失效），自动尝试切换其他 sid 线路 (sid 1~5)
+            sid_match = self._RE_PLAY_SID.search(play_page_ref)
+            if sid_match:
+                cur_sid = sid_match.group(2)
+                for alt_sid in ("1", "2", "3", "4", "5"):
+                    if alt_sid == cur_sid:
+                        continue
+                    alt_page = self._RE_PLAY_SID.sub(rf"\g<1>{alt_sid}\g<3>", play_page_ref)
+                    ok, valid_url, ref = self._resolve_single_play_page(alt_page)
+                    if ok:
+                        return {
+                            "parse": 0,
+                            "jx": 0,
+                            "playUrl": "",
+                            "url": valid_url,
+                            "header": self._media_header(ref),
+                        }
+
+            # 3. 均无法提取直链时，交由播放器嗅探
+            return {
+                "parse": 1,
+                "jx": 0,
+                "playUrl": "",
+                "url": play_page_ref,
+                "header": self._media_header(play_page_ref),
+            }
 
         if not url or not self._is_media(url):
             target = url if url.startswith("http") else play_page_ref
@@ -472,18 +533,12 @@ class Spider:
             }
 
         head = self._media_header(play_page_ref)
-        # 如果是 m3u8，提前解析出最终子 m3u8 直链并直接交给播放器播放（不再经由 127.0.0.1:9978）
-        if ".m3u8" in url.lower():
-            try:
-                url = self._resolve_sub_playlist(url, head)
-            except Exception:
-                pass
-
+        _, final_url = self._check_and_resolve_media(url, head)
         return {
             "parse": 0,
             "jx": 0,
             "playUrl": "",
-            "url": url,
+            "url": final_url or url,
             "header": head,
         }
 
