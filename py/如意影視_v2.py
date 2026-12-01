@@ -42,25 +42,34 @@ class Spider:
         "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
     )
 
-    # 预编译常用正则，提升列表与详情解析性能
+    # 预编译常用正则
     _RE_HTML_TAG = re.compile(r"<[^>]+>")
     _RE_SPACES = re.compile(r"\s+")
-    _RE_BLOCK_LI = re.compile(r'<li[^>]*class="[^"]*Movie-list[^"]*"[\s\S]{0,4000}?</li>')
-    _RE_VID = re.compile(r"video_id=(\d+)")
-    _RE_CARD_NAME = re.compile(r"Movie-name01[^>]*>\s*([^<]+)")
-    _RE_CARD_PIC = re.compile(r'(?:originalSrc|data-src|src)="([^"]+\.(?:jpg|jpeg|png|webp|gif)[^"]*)"')
-    _RE_CARD_SCORE = re.compile(r'class="oth-time"[\s\S]{0,160}?>\s*([\d.]+)\s*<')
-    _RE_CARD_CAT = re.compile(r'<ul[^>]*class="[^"]*Movie-type[^"]*"[\s\S]*?</ul>')
-    _RE_CARD_ACTOR = re.compile(r"Movie-star[\s\S]{0,2000}?主演[：:]\s*([\s\S]{0,600}?)</div>")
-    _RE_CARD_INTRO = re.compile(r"Movie-content[\s\S]{0,2400}?简介[：:]\s*([\s\S]{0,900}?)</span>")
-    _RE_CARD_HOT = re.compile(r"热度[：:]\s*([\d.]+)")
+    # 通用卡片块匹配（兼容 <li ...> 或 <div class="...item/box/card/col...">）
+    _RE_CARD_BLOCK = re.compile(
+        r'<(?:li|div)\b[^>]*?(?:class="[^"]*(?:Movie-list|vodlist|pack-ykpack|myui-vodlist__box|stui-vodlist__box|module-item|col-md-|col-sm-|col-xs-)[^"]*"|data-id=)[^>]*>[\s\S]{30,3500}?</(?:li|div)>',
+        re.I,
+    )
+    # 兼容 ?video_id=123 或 /voddetail/123.html 或 /detail/123
+    _RE_VID = re.compile(r'(?:video_id=|/(?:voddetail|detail|video)/)(\d+)', re.I)
+    # 优先抓取 data-src / originalSrc，避免抓到懒加载占位图
+    _RE_PIC_LAZY = re.compile(r'(?:data-src|originalSrc|data-original)=["\']([^"\']+)["\']', re.I)
+    _RE_PIC_SRC = re.compile(r'<img\b[^>]*?\bsrc=["\']([^"\']+)["\']', re.I)
+    # 兼容 alt="..." / title="..." / 常见标题标签
+    _RE_TITLE_ATTR = re.compile(r'(?:alt|title)=["\']([^"\']{1,100})["\']', re.I)
+    _RE_TITLE_TAG = re.compile(r'(?:Movie-name01|title|name)[^>]*>\s*([^<]{1,100})<', re.I)
+    _RE_REMARK = re.compile(
+        r'(?:oth-time|pic-text|pack-prb|module-item-note|remarks|score)[^>]*>\s*([^<]{1,40})<',
+        re.I,
+    )
 
-    _RE_DETAIL_NAME = re.compile(r'<div class="play-name"[^>]*>\s*([^<]{1,80}?)\s*</div>')
-    _RE_DETAIL_TITLE = re.compile(r"<title>\s*(.*?)\s*-\s*如意视频", re.S)
+    _RE_DETAIL_NAME = re.compile(r'<(?:div|h1|h2)\b[^>]*class="[^"]*(?:play-name|title|page-title)[^"]*"[^>]*>\s*([^<]{1,80}?)\s*</(?:div|h1|h2)>', re.I)
+    _RE_DETAIL_TITLE = re.compile(r"<title>\s*(.*?)\s*(?:-|_|在线观看)", re.S)
     _RE_DETAIL_TAGS = re.compile(r'<div class="GNbox-type"[^>]*>([\s\S]*?)</div>')
     _RE_SPAN = re.compile(r"<span[^>]*>([\s\S]*?)</span>")
-    _RE_DETAIL_PIC = re.compile(r'<div class="GNbox-xq-img"[\s\S]{0,400}?originalSrc="([^"]+)"')
+    _RE_DETAIL_PIC = re.compile(r'(?:GNbox-xq-img|lazyload|pic)[\s\S]{0,400}?(?:data-src|originalSrc|src)=["\']([^"\']+\.(?:jpg|jpeg|png|webp|gif)[^"\']*)["\']', re.I)
     _RE_DETAIL_SCORE = re.compile(r'<div class="GNbox-PF"[^>]*>\s*<span>([\d.]+)</span>')
+    _RE_PLAYER_AAAA = re.compile(r"var\s+player_aaaa\s*=\s*(\{[\s\S]*?\})\s*;?\s*</script>", re.I)
     _RE_STREAM_INF = re.compile(r"#EXT-X-STREAM-INF[^\n]*\n\s*([^\n#]+)")
     _RE_M3U8_URI = re.compile(r'(URI=")([^"]+)(")')
 
@@ -153,7 +162,7 @@ class Spider:
         clean_path = "/" + str(path or "").lstrip("/")
         url = self.host + clean_path
 
-        hd = self._page_header(referer or f"{self.host}/video/list?channel_id=1")
+        hd = self._page_header(referer or f"{self.host}/")
         if xhr:
             hd.update({
                 "X-Requested-With": "XMLHttpRequest",
@@ -250,7 +259,6 @@ class Spider:
             values = box.get(field)
             if values:
                 groups.append({"key": field, "name": label, "value": values})
-        # 各频道共用筛选组，复制引用即可
         return {cid: list(groups) for cid, _ in self._CHANNELS}
 
     def _load_filters(self, seed_data=None):
@@ -335,15 +343,24 @@ class Spider:
             data = {}
 
         cards = self._cards(data.get("list") or [])
-        if not cards and page == 1:
-            try:
-                cards = self._cards_from_html(self._get(f"/video/list?channel_id={quote(tid)}"))
-            except Exception:
-                cards = []
+        if not cards:
+            # 依次尝试原有路径与常见 MacCMS 分类路径
+            fallback_paths = [
+                f"/video/list?channel_id={quote(tid)}&page={page}",
+                f"/vodtype/{quote(tid)}-{page}.html",
+                f"/vodshow/{quote(tid)}--------{page}---.html",
+            ]
+            for fp in fallback_paths:
+                try:
+                    cards = self._cards_from_html(self._get(fp))
+                    if cards:
+                        break
+                except Exception:
+                    continue
 
         return {
             "page": self._safe_page(data.get("current_page"), page),
-            "pagecount": self._safe_page(data.get("total_page"), 1),
+            "pagecount": self._safe_page(data.get("total_page"), page + (1 if len(cards) >= self._PAGE_SIZE else 0)),
             "limit": self._PAGE_SIZE,
             "total": data.get("total_count") or len(cards),
             "list": cards,
@@ -356,6 +373,8 @@ class Spider:
         if not key:
             return {"list": [], "page": page, "pagecount": 1, "limit": self._PAGE_SIZE, "total": 0}
 
+        cards = []
+        # 1. 尝试原 XHR 搜索接口
         q = urllib.parse.urlencode({
             "keyword": key,
             "page_num": page,
@@ -370,6 +389,24 @@ class Spider:
             cards = self._cards_from_html(html_text)
         except Exception:
             cards = []
+
+        # 2. 若为空，尝试常见 MacCMS 搜索页或联想 JSON 接口
+        if not cards:
+            try:
+                jdata = self._json(f"/index.php/ajax/suggest?mid=1&wd={quote(key)}")
+                if isinstance(jdata, dict) and isinstance(jdata.get("list"), list):
+                    cards = self._cards(jdata["list"])
+            except Exception:
+                pass
+
+        if not cards:
+            for sp in (f"/vodsearch/{quote(key)}----------{page}---.html", f"/vodsearch/-------------.html?wd={quote(key)}"):
+                try:
+                    cards = self._cards_from_html(self._get(sp))
+                    if cards:
+                        break
+                except Exception:
+                    continue
 
         return {
             "list": cards,
@@ -398,9 +435,16 @@ class Spider:
         if not vid:
             return {"list": [self._empty_vod("")]}
 
-        try:
-            page = self._get(f"/video/detail?video_id={quote(vid)}")
-        except Exception:
+        page = ""
+        for dp in (f"/video/detail?video_id={quote(vid)}", f"/voddetail/{quote(vid)}.html"):
+            try:
+                page = self._get(dp)
+                if page and len(page) > 500:
+                    break
+            except Exception:
+                continue
+
+        if not page:
             return {"list": [self._empty_vod(vid)]}
 
         info = self._info_of(page, vid)
@@ -408,17 +452,22 @@ class Spider:
 
         names = []
         groups = []
-        for name, key in self._SOURCES:
-            eps = []
-            for idx, ch in enumerate(chapters, 1):
-                if not isinstance(ch, dict):
-                    continue
-                ru = ch.get("resource_url")
-                if isinstance(ru, dict) and ru.get(key):
-                    eps.append(f"{self._ep_name(ch, idx)}${str(ru[key]).strip()}")
-            if eps:
-                names.append(name)
-                groups.append("#".join(eps))
+        if chapters:
+            for name, key in self._SOURCES:
+                eps = []
+                for idx, ch in enumerate(chapters, 1):
+                    if not isinstance(ch, dict):
+                        continue
+                    ru = ch.get("resource_url")
+                    if isinstance(ru, dict) and ru.get(key):
+                        eps.append(f"{self._ep_name(ch, idx)}${str(ru[key]).strip()}")
+                if eps:
+                    names.append(name)
+                    groups.append("#".join(eps))
+
+        # 兼容 MacCMS 播放列表结构
+        if not names:
+            names, groups = self._maccms_playlists(page, vid)
 
         return {"list": [{
             "vod_id": vid,
@@ -435,6 +484,28 @@ class Spider:
             "vod_play_from": "$$$".join(names),
             "vod_play_url": "$$$".join(groups),
         }]}
+
+    def _maccms_playlists(self, page, vid):
+        names = []
+        groups = []
+        # 提取播放列表 UL 块（包含 /vodplay/vid-sid-nid.html）
+        ul_blocks = re.findall(r"<ul\b[^>]*>([\s\S]*?)</ul>", page, re.I)
+        idx_source = 1
+        for ul in ul_blocks:
+            links = re.findall(
+                rf'<a\b[^>]*href=["\']([^"\']*/vodplay/{re.escape(vid)}-\d+-\d+\.html)["\'][^>]*>([\s\S]*?)</a>',
+                ul,
+                re.I,
+            )
+            if links:
+                eps = []
+                for href, ep_title in links:
+                    t = self._text(ep_title) or "正片"
+                    eps.append(f"{t}${self._fix_url(href)}")
+                names.append(f"线路{idx_source}")
+                groups.append("#".join(eps))
+                idx_source += 1
+        return names, groups
 
     def _chapters_of(self, page):
         if not isinstance(page, str) or not page:
@@ -526,7 +597,7 @@ class Spider:
             }
 
     def _field(self, page, label):
-        m = re.search(rf"{label}[：:]\s*<span>\s*([\s\S]*?)\s*</span>", page)
+        m = re.search(rf"{label}[：:]\s*(?:<[^>]+>)*\s*([\s\S]*?)\s*</(?:span|p|div|li)>", page)
         return self._text(m.group(1)) if m else ""
 
     def _ep_name(self, ch, index):
@@ -587,7 +658,6 @@ class Spider:
         return path if path.startswith("http") else urljoin(url, path)
 
     def _playlist(self, url, head):
-        # 优先命中缓存的子播放列表，减少二次请求延迟
         target_url = self._mcache.get(url, url)
         r = self._fetch_bin(target_url, head, 20)
         if r is None:
@@ -603,6 +673,8 @@ class Spider:
         t2 = r2.text if r2 is not None else ""
         if r2 is None or "#EXTINF" not in t2:
             return target_url, text
+        if len(self._mcache) > 100:
+            self._mcache.clear()
         self._mcache[url] = sub
         return sub, t2
 
@@ -638,6 +710,26 @@ class Spider:
         url = str(id or "").strip()
         if url.startswith("//"):
             url = f"https:{url}"
+
+        # 若为 MacCMS 播放页地址，提取 player_aaaa 中的真实流媒体 URL
+        if "/vodplay/" in url:
+            try:
+                rel = url.replace(self.host, "")
+                play_html = self._get(rel)
+                m = self._RE_PLAYER_AAAA.search(play_html)
+                if m:
+                    pinfo = json.loads(m.group(1))
+                    real_url = str(pinfo.get("url") or "").strip()
+                    if pinfo.get("encrypt") == 1:
+                        real_url = unquote(real_url)
+                    elif pinfo.get("encrypt") == 2:
+                        import base64
+                        real_url = unquote(base64.b64decode(real_url).decode("utf-8", errors="ignore"))
+                    if real_url:
+                        url = real_url
+            except Exception:
+                pass
+
         if not url or not self._is_media(url):
             return {"parse": 1, "jx": 0, "playUrl": "", "url": url, "header": self._media_header()}
 
@@ -773,13 +865,13 @@ class Spider:
         for it in items:
             if not isinstance(it, dict):
                 continue
-            vid = str(it.get("video_id") or it.get("id") or it.get("vod_id") or "").strip()
+            vid = str(it.get("video_id") or it.get("vod_id") or it.get("id") or "").strip()
             if not vid or vid in seen:
                 continue
             seen.add(vid)
 
-            name = it.get("video_name") or it.get("name") or it.get("vod_name") or ""
-            pic = it.get("cover") or it.get("pic") or it.get("vod_pic") or it.get("img") or ""
+            name = it.get("video_name") or it.get("vod_name") or it.get("name") or ""
+            pic = it.get("cover") or it.get("vod_pic") or it.get("pic") or it.get("img") or ""
             remark = str(it.get("score") or it.get("vod_remarks") or "").strip()
             hot = "" if it.get("play_times") is None else str(it.get("play_times")).strip()
 
@@ -787,12 +879,12 @@ class Spider:
                 "vod_id": vid,
                 "vod_name": self._text(name),
                 "vod_pic": self._fix_url(pic),
-                "vod_remarks": f"评分{remark}" if remark else hot,
+                "vod_remarks": f"评分{remark}" if remark and remark.replace(".", "").isdigit() else (remark or hot),
                 "vod_class": self._text(it.get("category") or it.get("vod_class") or ""),
-                "vod_year": str(it.get("year") or ""),
-                "vod_area": str(it.get("area") or ""),
-                "vod_actor": self._text(it.get("artist") or it.get("actor") or "").replace("演员:", "").strip()[:120],
-                "vod_director": self._text(it.get("director") or "").replace("导演:", "").strip()[:60],
+                "vod_year": str(it.get("year") or it.get("vod_year") or ""),
+                "vod_area": str(it.get("area") or it.get("vod_area") or ""),
+                "vod_actor": self._text(it.get("artist") or it.get("vod_actor") or it.get("actor") or "").replace("演员:", "").strip()[:120],
+                "vod_director": self._text(it.get("director") or it.get("vod_director") or "").replace("导演:", "").strip()[:60],
                 "vod_content": self._text(it.get("intro") or it.get("vod_content") or ""),
             })
         return out
@@ -802,36 +894,45 @@ class Spider:
         seen = set()
         if not isinstance(html_str, str) or not html_str:
             return out
-        blocks = html_str.split('<li class="Movie-list">')[1:]
+
+        # 优先按标准列表容器切分；若无匹配，则以 <a> 标签为中心向上回溯上下文提取
+        blocks = self._RE_CARD_BLOCK.findall(html_str)
         if not blocks:
-            blocks = self._RE_BLOCK_LI.findall(html_str)
+            blocks = re.findall(r'<a\b[^>]*href=["\'][^"\']*(?:video_id=|/voddetail/|/detail/)[^"\']*["\'][\s\S]{0,1200}?</a>', html_str, re.I)
+
         for blk in blocks:
-            vid = self._RE_VID.search(blk)
-            if not vid:
+            vid_m = self._RE_VID.search(blk)
+            if not vid_m:
                 continue
-            vid_str = vid.group(1)
+            vid_str = vid_m.group(1)
             if vid_str in seen:
                 continue
-            seen.add(vid_str)
 
-            name = self._RE_CARD_NAME.search(blk)
-            pic = self._RE_CARD_PIC.search(blk)
-            score = self._RE_CARD_SCORE.search(blk)
-            cat = self._RE_CARD_CAT.search(blk)
-            actor = self._RE_CARD_ACTOR.search(blk)
-            intro = self._RE_CARD_INTRO.search(blk)
-            hot = self._RE_CARD_HOT.search(blk)
+            # 必须包含图片或明确的标题才视为有效片卡，过滤导航栏纯文字链接
+            pic_m = self._RE_PIC_LAZY.search(blk) or self._RE_PIC_SRC.search(blk)
+            pic_url = pic_m.group(1).strip() if pic_m else ""
+            if not pic_url or "logo" in pic_url.lower():
+                continue
+
+            name_m = self._RE_TITLE_ATTR.search(blk) or self._RE_TITLE_TAG.search(blk)
+            vod_name = self._text(name_m.group(1)) if name_m else ""
+            if not vod_name:
+                continue
+
+            seen.add(vid_str)
+            remark_m = self._RE_REMARK.search(blk)
+            remark_str = self._text(remark_m.group(1)) if remark_m else ""
 
             out.append({
                 "vod_id": vid_str,
-                "vod_name": self._text(name.group(1)) if name else "",
-                "vod_pic": self._fix_url(pic.group(1)) if pic else "",
-                "vod_remarks": f"评分{score.group(1)}" if score else (f"热度{hot.group(1)}" if hot else ""),
-                "vod_class": self._text(cat.group(0)) if cat else "",
+                "vod_name": vod_name,
+                "vod_pic": self._fix_url(pic_url),
+                "vod_remarks": remark_str,
+                "vod_class": "",
                 "vod_year": "",
                 "vod_area": "",
-                "vod_actor": self._text(actor.group(1))[:120] if actor else "",
+                "vod_actor": "",
                 "vod_director": "",
-                "vod_content": self._text(intro.group(1))[:400] if intro else "",
+                "vod_content": "",
             })
         return out
