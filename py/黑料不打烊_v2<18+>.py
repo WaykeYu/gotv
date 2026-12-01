@@ -19,19 +19,13 @@ from pyquery import PyQuery as pq
 sys.path.append('..')
 from base.spider import Spider
 
-# 停用 verify=False 產生的警告訊息
+# 停用 verify=False 產生的安全警告訊息
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 class Spider(Spider):
-    BASE_URL = 'https://heiliao.com'
     AES_KEY = b'f5d965df75336270'
     AES_IV = b'97b60394abc2fbe1'
-    
-    DEFAULT_HEADERS = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.7049.96 Safari/537.36',
-        'Referer': f'{BASE_URL}/'
-    }
 
     SELECTORS = ['.video-item', '.video-list .item', '.list-item', '.post-item']
     ENCRYPT_IMG_KEYWORDS = ('pic.gylhaa.cn', 'new.slfpld.cn', '/upload_01/', '/upload/')
@@ -56,14 +50,24 @@ class Spider(Spider):
 
     def __init__(self):
         super().__init__()
+        self.base_url = 'https://heiliao.com'
         self.session = requests.Session()
-        self.session.headers.update(self.DEFAULT_HEADERS)
+        self.session.headers.update(self._get_headers())
+
+    def _get_headers(self):
+        return {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.7049.96 Safari/537.36',
+            'Referer': f'{self.base_url}/'
+        }
 
     def getName(self):
         return "黑料不打烊"
 
     def init(self, extend=""):
-        pass
+        # 若外部有傳入自訂域名（例如 extend="https://xxx.com"），優先使用
+        if extend and extend.startswith('http'):
+            self.base_url = extend.rstrip('/')
+            self.session.headers.update(self._get_headers())
 
     def homeContent(self, filter):
         cate_manual = {
@@ -81,14 +85,17 @@ class Spider(Spider):
         return {}
 
     def categoryContent(self, tid, pg, filter, extend):
-        url = f'{self.BASE_URL}/{tid}/' if int(pg) == 1 else f'{self.BASE_URL}/{tid}/page/{pg}/'
+        url = f'{self.base_url}/{tid}/' if int(pg) == 1 else f'{self.base_url}/{tid}/page/{pg}/'
         videos = self.get_list(url)
         return {'list': videos, 'page': pg, 'pagecount': 9999, 'limit': 90, 'total': 999999}
 
     def searchContent(self, key, quick, pg="1"):
-        url = f'{self.BASE_URL}/index/search?word={quote(key)}'
+        url = f'{self.base_url}/index/search?word={quote(key)}'
         rsp = self.fetch(url)
-        return {'list': self._parse_items(pq(rsp.text))} if rsp else {'list': []}
+        if not rsp:
+            return {'list': []}
+        rsp.encoding = 'utf-8'
+        return {'list': self._parse_items(pq(rsp.text))}
 
     def detailContent(self, array):
         tid = array[0]
@@ -105,7 +112,7 @@ class Spider(Spider):
             root_text = None
 
         title = (root_text('title').text() if root_text else '').replace(' - 黑料网', '').strip()
-        
+
         pic = ''
         detail = ''
         if root_text:
@@ -147,14 +154,15 @@ class Spider(Spider):
         }
 
     def playerContent(self, flag, id, vipFlags):
+        headers = self._get_headers()
         if '_dm_' in id:
             _, pid = id.split('_dm_', 1)
             is_direct = bool(self.RE_MEDIA_EXT.search(pid))
             parse_flag = 0 if is_direct else 1
             play_url = f"{self.getProxyUrl()}&pdid={quote(id)}&type=m3u8" if is_direct else pid
-            return {'parse': parse_flag, 'url': play_url, 'header': self.DEFAULT_HEADERS}
-        
-        return {'parse': 0, 'playUrl': '', 'url': id, 'header': self.DEFAULT_HEADERS}
+            return {'parse': parse_flag, 'url': play_url, 'header': headers}
+
+        return {'parse': 0, 'playUrl': '', 'url': id, 'header': headers}
 
     def localProxy(self, param):
         try:
@@ -174,16 +182,32 @@ class Spider(Spider):
 
     # ================= 內部輔助方法 =================
 
-    def fetch(self, url, params=None, cookies=None, headers=None, timeout=8, verify=True, stream=False, allow_redirects=True):
-        h = headers or self.DEFAULT_HEADERS
-        return super().fetch(
+    def fetch(self, url, params=None, cookies=None, headers=None, timeout=10, verify=False, stream=False, allow_redirects=True):
+        h = headers or self._get_headers()
+        rsp = super().fetch(
             url, params=params, cookies=cookies, headers=h,
             timeout=timeout, verify=verify, stream=stream, allow_redirects=allow_redirects
         )
+        # 若網站自動跳轉到最新防封鎖域名，同步更新 base_url 與 Referer
+        if rsp and hasattr(rsp, 'url') and rsp.url:
+            m = re.match(r'(https?://[^/]+)', rsp.url)
+            if m and m.group(1) != self.base_url and 'heiliao' in m.group(1):
+                self.base_url = m.group(1)
+                self.session.headers.update(self._get_headers())
+        return rsp
 
     def get_list(self, url):
         rsp = self.fetch(url)
-        return self._parse_items(pq(rsp.text)) if rsp else []
+        if not rsp:
+            print(f'[ERROR] 請求失敗，無回應: {url}')
+            return []
+        rsp.encoding = 'utf-8'
+        print(f'[DEBUG] 狀態碼: {rsp.status_code}, 網頁長度: {len(rsp.text)}, 實際網址: {getattr(rsp, "url", url)}')
+
+        items = self._parse_items(pq(rsp.text))
+        if not items:
+            print(f'[WARN] 解析片卡為空，網頁預覽: {rsp.text[:300]}')
+        return items
 
     def _abs(self, u: str) -> str:
         if not u:
@@ -191,7 +215,7 @@ class Spider(Spider):
         if u.startswith('//'):
             return f'https:{u}'
         if u.startswith('/'):
-            return f'{self.BASE_URL}{u}'
+            return f'{self.base_url}{u}'
         if not u.startswith('http'):
             return f'https://{u}'
         return u
@@ -216,7 +240,7 @@ class Spider(Spider):
         onload_attr = img_node.attr('onload') or ''
         m = self.RE_ONLOAD_IMG.search(onload_attr)
         enc = m.group(1) if m else ''
-        
+
         target = enc or u
         if not target:
             return ''
@@ -226,6 +250,7 @@ class Spider(Spider):
 
     def _parse_items(self, root) -> list:
         vids = []
+        # 1. 優先使用預設 CSS 選擇器
         for sel in self.SELECTORS:
             items = list(root(sel).items())
             if not items:
@@ -242,12 +267,30 @@ class Spider(Spider):
                     'vod_remarks': it.find('.date, .time, .remarks, .duration').text().strip()
                 })
             if vids:
-                break
+                return vids
+
+        # 2. 備用解析：直接尋找所有指向 /archives/ 的文章連結（應對網站改版更換 class 名稱）
+        seen_links = set()
+        for a in root('a[href*="/archives/"]').items():
+            link = a.attr('href')
+            if not link or link in seen_links:
+                continue
+            title = (a.attr('title') or a.find('.title, h3, h4').text() or a.text()).strip()
+            if not title or len(title) < 2:
+                continue
+            seen_links.add(link)
+            img_node = a.find('img') or a.parent().find('img')
+            vids.append({
+                'vod_id': self._abs(link),
+                'vod_name': title,
+                'vod_pic': self._img(img_node),
+                'vod_remarks': ''
+            })
         return vids
 
     def _extract_video_urls(self, content_bytes: bytes, html_text: str) -> list:
         urls = []
-        # 1. 嘗試從 DPlayer 設定提取
+        # 1. 從 DPlayer 設定提取
         try:
             root_content = pq(content_bytes)
             for p in root_content('.dplayer').items():
@@ -268,7 +311,7 @@ class Spider(Spider):
         if urls:
             return urls
 
-        # 2. 嘗試從常見 m3u8 正則提取
+        # 2. 從常見 m3u8 正則提取
         for pat in self.M3U8_PATTERNS:
             for u in pat.findall(html_text):
                 urls.append(self._abs(u))
@@ -277,7 +320,7 @@ class Spider(Spider):
             if urls:
                 return urls
 
-        # 3. 嘗試從 JS 變數提取
+        # 3. 從 JS 變數提取
         for pat in self.JS_PATTERNS:
             for js_url in pat.findall(html_text):
                 if '.m3u8' in js_url:
@@ -310,14 +353,14 @@ class Spider(Spider):
 
     def _proxy_m3u8(self, pdid: str) -> list:
         article_id, url = unquote(pdid).split('_dm_', 1)
-        data = self.session.get(url, timeout=10).text
-        
+        data = self.session.get(url, timeout=10, verify=False).text
+
         duration = sum(
             float(line.split(':', 1)[1].rstrip(','))
             for line in data.splitlines()
             if line.startswith('#EXTINF:')
         )
-        
+
         threading.Thread(
             target=self._refresh_danmaku_task,
             args=(article_id, int(duration)),
@@ -334,9 +377,9 @@ class Spider(Spider):
     def _fetch_heiliao_comments(self, article_id: str, max_pages: int = 3) -> list:
         comments = []
         for page in range(1, max_pages + 1):
-            url = f"{self.BASE_URL}/comments/1/{article_id}/{page}.json"
+            url = f"{self.base_url}/comments/1/{article_id}/{page}.json"
             try:
-                resp = self.session.get(url, timeout=8)
+                resp = self.session.get(url, timeout=8, verify=False)
                 if resp.status_code != 200:
                     break
                 data = resp.json().get('data') or {}
@@ -348,7 +391,7 @@ class Spider(Spider):
                     text = (item.get('content') or '').strip()
                     if 0 < len(text) <= 100:
                         comments.append(text)
-                    
+
                     sub_list = (item.get('comments') or {}).get('list') or []
                     for reply in sub_list:
                         reply_text = (reply.get('content') or '').strip()
@@ -365,7 +408,7 @@ class Spider(Spider):
     def _generate_danmaku_xml(self, comments: list, video_duration: int) -> list:
         total = len(comments)
         header_msg = f'共有{total}条弹幕来袭！！！'
-        
+
         xml_lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<i>',
@@ -383,7 +426,7 @@ class Spider(Spider):
             base_time = (i / total) * video_duration if total > 0 else 0
             dm_time = round(max(0.0, min(base_time + random.uniform(-3, 3), float(video_duration))), 1)
             dm_color = self._get_danmaku_color()
-            
+
             # 過濾 XML 非法控制字元，並安全轉義 <, >, &
             clean_text = self.RE_INVALID_XML_CHARS.sub('', comment)
             safe_text = xml_escape(clean_text)
