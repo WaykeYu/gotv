@@ -3,7 +3,7 @@
   "sites": [
     {
       "key": "json_pronlulu",
-      "name": "[JSON] pronlulu (115ms)",
+      "name": "[JSON] pronlulu (128ms)",
       "type": 3,
       "api": "./js/ss/pronlulu.json",
       "searchable": 1,
@@ -12,18 +12,8 @@
       "ext": "https://www.pornlulu.com"
     },
     {
-      "key": "js_欧乐影院",
-      "name": "[JS] 欧乐影院 (123ms)",
-      "type": 3,
-      "api": "./js/欧乐影院.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.oleol.com"
-    },
-    {
       "key": "js_注视影视",
-      "name": "[JS] 注视影视 (163ms)",
+      "name": "[JS] 注视影视 (160ms)",
       "type": 3,
       "api": "./js/注视影视.js",
       "searchable": 1,
@@ -32,48 +22,28 @@
       "ext": "https://gaze.run"
     },
     {
-      "key": "js_cilixiongp",
-      "name": "[JS] cilixiongp (200ms)",
+      "key": "js_欧乐影院",
+      "name": "[JS] 欧乐影院 (194ms)",
       "type": 3,
-      "api": "./js/cilixiongp.js",
+      "api": "./js/欧乐影院.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.oleol.com"
+    },
+    {
+      "key": "js_cilixiong",
+      "name": "[JS] cilixiong (254ms)",
+      "type": 3,
+      "api": "./js/cilixiong.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "ext": "https://www.cilixiong.com"
     },
     {
-      "key": "js_央视频",
-      "name": "[JS] 央视频 (1178ms)",
-      "type": 3,
-      "api": "./js/央视频.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://m.yangshipin.cn"
-    },
-    {
-      "key": "js_B站",
-      "name": "[JS] B站 (1307ms)",
-      "type": 3,
-      "api": "./js/B站.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.bilibili.com"
-    },
-    {
-      "key": "js_xp天堂",
-      "name": "[JS] xp天堂 (2086ms)",
-      "type": 3,
-      "api": "./js/ss/xp天堂.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://attack.bjidvlyog.com"
-    },
-    {
       "key": "js_嘀嗒影视",
-      "name": "[JS] 嘀嗒影视 (3471ms)",
+      "name": "[JS] 嘀嗒影视 (772ms)",
       "type": 3,
       "api": "./js/嘀嗒影视.js",
       "searchable": 1,
@@ -83,13 +53,43 @@
     },
     {
       "key": "json_农民影视",
-      "name": "[JSON] 农民影视 (5722ms)",
+      "name": "[JSON] 农民影视 (824ms)",
       "type": 3,
       "api": "./js/xiaosa/XBPQ/农民影视.json",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "ext": "https://vip.wwgz.cn:5200/vod-list-id-{cateId}-pg-{catePg}-order--by-time-class-0-year-{year}-letter--area-{area}-lang-.html"
+    },
+    {
+      "key": "js_xp天堂",
+      "name": "[JS] xp天堂 (984ms)",
+      "type": 3,
+      "api": "./js/ss/xp天堂.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://attack.bjidvlyog.com"
+    },
+    {
+      "key": "js_央视频",
+      "name": "[JS] 央视频 (991ms)",
+      "type": 3,
+      "api": "./js/央视频.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://m.yangshipin.cn"
+    },
+    {
+      "key": "js_B站",
+      "name": "[JS] B站 (1019ms)",
+      "type": 3,
+      "api": "./js/B站.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.bilibili.com"
     }
   ]
 }
