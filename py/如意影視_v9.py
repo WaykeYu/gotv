@@ -17,14 +17,18 @@ urllib3.disable_warnings()
 class Spider:
     _TIMEOUT = 15
     _PAGE_SIZE = 24
-    _SORTS = [("最新", "time"), ("人气", "hits"), ("评分", "score")]
-    _CHANNELS = [
-        ("2", "电视剧"),
+    # 默认频道（MacCMS v10 标准 ID，homeContent 时会自动从首页导航同步真实 ID）
+    _DEFAULT_CHANNELS = [
         ("1", "电影"),
+        ("2", "电视剧"),
         ("3", "综艺"),
         ("4", "动漫"),
-        ("32", "纪录片"),
+        ("5", "短剧"),
     ]
+    _SORTS = [("最新", "time"), ("人气", "hits"), ("评分", "score")]
+    _AREAS = ["大陆", "香港", "台湾", "美国", "韩国", "日本", "泰国", "英国", "印度", "其他"]
+    _YEARS = ["2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019", "2018"]
+
     _UA = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
@@ -33,6 +37,12 @@ class Spider:
     # 预编译常用正则
     _RE_HTML_TAG = re.compile(r"<[^>]+>")
     _RE_SPACES = re.compile(r"\s+")
+
+    # 提取导航栏中的 /index.php/vod/type/id/{tid}.html 真实分类
+    _RE_NAV_TYPE = re.compile(
+        r'<a\b[^>]*?\bhref=["\'][^"\']*?/index\.php/vod/type/id/(\d+)\.html["\'][^>]*>([\s\S]{1,120}?)</a>',
+        re.I,
+    )
 
     _RE_CARD_PAIR = re.compile(
         r'<a\b[^>]*?\bhref=["\']([^"\']*?/vod/(?:detail|play)/id/(\d+)[^"\']*)["\'][^>]*>'
@@ -62,7 +72,6 @@ class Spider:
     _RE_RAW_MEDIA = re.compile(r'["\'](https?://[^"\'\s<>]+?\.(?:m3u8|mp4)(?:\?[^"\'\s<>]*)?)["\']', re.I)
     _RE_STREAM_INF = re.compile(r"#EXT-X-STREAM-INF[^\n]*\n\s*([^\n#]+)")
     _RE_PLAY_SID = re.compile(r"(/sid/)(\d+)(/nid/)", re.I)
-    _RE_RYPLAY_CDN = re.compile(r"^(https?://)([^/]*ryplay\d*\.com)(/.*)$", re.I)
 
     def __init__(self):
         self.host = "https://www.rytv.tv"
@@ -74,7 +83,7 @@ class Spider:
             "Upgrade-Insecure-Requests": "1",
             "Referer": f"{self.host}/",
         }
-        self.categories = [{"type_id": cid, "type_name": name} for cid, name in self._CHANNELS]
+        self.categories = [{"type_id": cid, "type_name": name} for cid, name in self._DEFAULT_CHANNELS]
         self.filters = {}
         self._cookie_lock = threading.Lock()
         self._session = None
@@ -106,9 +115,28 @@ class Spider:
                 self.headers["User-Agent"] = self.ua
 
         self._mcache.clear()
-        sort_filter = [{"key": "by", "name": "排序", "value": [{"n": n, "v": v} for n, v in self._SORTS]}]
-        self.filters = {cid: list(sort_filter) for cid, _ in self._CHANNELS}
+        self.filters = self._build_filters(self.categories)
         return None
+
+    def _build_filters(self, cats):
+        base_filter = [
+            {
+                "key": "by",
+                "name": "排序",
+                "value": [{"n": n, "v": v} for n, v in self._SORTS],
+            },
+            {
+                "key": "area",
+                "name": "地区",
+                "value": [{"n": "全部", "v": ""}] + [{"n": a, "v": a} for a in self._AREAS],
+            },
+            {
+                "key": "year",
+                "name": "年份",
+                "value": [{"n": "全部", "v": ""}] + [{"n": y, "v": y} for y in self._YEARS],
+            },
+        ]
+        return {c["type_id"]: list(base_filter) for c in cats}
 
     # ---------- 会话 ----------
     @property
@@ -159,13 +187,35 @@ class Spider:
                 time.sleep(0.4 * (attempt + 1))
         raise last_err
 
-    # ---------- 首页 ----------
+    # ---------- 首页与动态分类解析 ----------
+    def _sync_categories_from_html(self, html_str):
+        """从首页导航动态提取 /index.php/vod/type/id/{tid}.html 真实分类"""
+        if not html_str:
+            return
+        found = []
+        seen = set()
+        for m in self._RE_NAV_TYPE.finditer(html_str):
+            tid = m.group(1).strip()
+            tname = self._text(m.group(2))
+            if not tid or not tname or len(tname) > 10 or tid in seen:
+                continue
+            if tname in ("首页", "专题", "资讯", "留言", "求片", "APP"):
+                continue
+            seen.add(tid)
+            found.append({"type_id": tid, "type_name": tname})
+
+        if found:
+            self.categories = found
+            self.filters = self._build_filters(self.categories)
+
     def homeContent(self, filter=None):
         cards = []
         try:
-            cards = self._cards_from_html(self._get("/"))
-            if not cards:
-                cards = self._cards_from_html(self._get("/index.php"))
+            html_str = self._get("/")
+            if not html_str or "/index.php/vod/" not in html_str:
+                html_str = self._get("/index.php")
+            self._sync_categories_from_html(html_str)
+            cards = self._cards_from_html(html_str)
         except Exception:
             cards = []
 
@@ -174,24 +224,46 @@ class Spider:
     def homeVideoContent(self):
         return {"list": self.homeContent().get("list", [])}
 
-    # ---------- 分类列表 ----------
+    # ---------- 分类列表（基于 /index.php/vod/type/ 与 /index.php/vod/show/） ----------
     def categoryContent(self, tid, pg=1, filter=None, extend=None):
         if not isinstance(extend, dict):
             extend = {}
         page = self._safe_page(pg, 1)
         tid = str(tid or "").strip()
-        by = self._ext(extend, "by") or "time"
+
+        by = self._ext(extend, "by")
+        area = self._ext(extend, "area")
+        year = self._ext(extend, "year")
+        cls = self._ext(extend, "class")
+
+        candidate_paths = []
+        # 1. 若用户选择了筛选条件（排序/地区/年份/类型），走 /index.php/vod/show/ 路由
+        if any((by and by != "time", area, year, cls)):
+            segs = ["/index.php/vod/show"]
+            if area:
+                segs.append(f"area/{quote(area)}")
+            if by:
+                segs.append(f"by/{quote(by)}")
+            if cls:
+                segs.append(f"class/{quote(cls)}")
+            segs.append(f"id/{quote(tid)}")
+            if page > 1:
+                segs.append(f"page/{page}")
+            if year:
+                segs.append(f"year/{quote(year)}")
+            candidate_paths.append("/".join(segs) + ".html")
+
+        # 2. 标准 /index.php/vod/type/ 路由（第 1 页同时兼容无 page 参数与带 page/1 参数）
+        if page == 1:
+            candidate_paths.append(f"/index.php/vod/type/id/{quote(tid)}.html")
+        candidate_paths.append(f"/index.php/vod/type/id/{quote(tid)}/page/{page}.html")
+        candidate_paths.append(f"/index.php/vod/show/id/{quote(tid)}/page/{page}.html")
 
         cards = []
-        candidate_paths = [
-            f"/index.php/vod/show/by/{quote(by)}/id/{quote(tid)}/page/{page}.html",
-            f"/index.php/vod/type/id/{quote(tid)}/page/{page}.html",
-            f"/vodshow/{quote(tid)}--{quote(by)}------{page}---.html",
-            f"/vodtype/{quote(tid)}-{page}.html",
-        ]
         for path in candidate_paths:
             try:
-                cards = self._cards_from_html(self._get(path))
+                html_str = self._get(path, referer=f"{self.host}/index.php/vod/type/id/{quote(tid)}.html")
+                cards = self._cards_from_html(html_str)
                 if cards:
                     break
             except Exception:
@@ -216,7 +288,6 @@ class Spider:
         search_paths = [
             f"/index.php/vod/search/page/{page}/wd/{quote(key)}.html",
             f"/index.php/vod/search.html?wd={quote(key)}&page={page}",
-            f"/vodsearch/{quote(key)}----------{page}---.html",
         ]
         for sp in search_paths:
             try:
@@ -383,7 +454,7 @@ class Spider:
         m = re.search(rf"{label}[：:]\s*(?:<[^>]+>)*\s*([\s\S]*?)\s*</(?:span|p|div|li)>", page)
         return self._text(m.group(1)) if m else ""
 
-    # ---------- 播放与死链/旧CDN自动迁移切换 ----------
+    # ---------- 播放与线路有效性校验 ----------
     def _media_header(self, referer=""):
         ref = str(referer or "").strip()
         return {
@@ -402,52 +473,36 @@ class Spider:
         return path if path.startswith("http") else urljoin(url, path)
 
     def _check_and_resolve_media(self, url, head):
-        """
-        验证流媒体直链是否有效（排除 404 死链）：
-        1. 若旧 CDN 域名（如 cdn1.ryplay1.com）返回 404，自动尝试替换为新节点（如 svip.ryplay14.com）重试。
-        2. 若是 Master M3U8，自动解析出子播放列表直链。
-        """
+        """验证流媒体直链是否有效（排除 404 死链），并解析 Master M3U8 子列表"""
         if not url:
             return False, ""
         if url in self._mcache:
             return True, self._mcache[url]
-
-        candidates = [url]
-        m_cdn = self._RE_RYPLAY_CDN.match(url)
-        if m_cdn:
-            scheme, old_host, path = m_cdn.groups()
-            for new_host in ("svip.ryplay14.com", "cdn.ryplay14.com", "vip.ryplay14.com"):
-                if new_host.lower() != old_host.lower():
-                    candidates.append(f"{scheme}{new_host}{path}")
-
-        for cand_url in candidates:
-            try:
-                r = self.session.get(cand_url, headers=head, timeout=8, stream=True)
-                if r.status_code != 200:
-                    r.close()
-                    continue
-
-                if ".m3u8" in cand_url.lower():
-                    text = r.text or ""
-                    r.close()
-                    if "#EXTM3U" not in text:
-                        continue
-                    final_u = cand_url
-                    if "#EXT-X-STREAM-INF" in text:
-                        sub = self._sub_url(cand_url, text)
-                        if sub:
-                            final_u = sub
-                    if len(self._mcache) > 100:
-                        self._mcache.clear()
-                    self._mcache[url] = final_u
-                    return True, final_u
-
+        try:
+            r = self.session.get(url, headers=head, timeout=8, stream=True)
+            if r.status_code != 200:
                 r.close()
-                return True, cand_url
-            except Exception:
-                continue
+                return False, ""
 
-        return False, ""
+            if ".m3u8" in url.lower():
+                text = r.text or ""
+                r.close()
+                if "#EXTM3U" not in text:
+                    return False, ""
+                final_u = url
+                if "#EXT-X-STREAM-INF" in text:
+                    sub = self._sub_url(url, text)
+                    if sub:
+                        final_u = sub
+                if len(self._mcache) > 100:
+                    self._mcache.clear()
+                self._mcache[url] = final_u
+                return True, final_u
+
+            r.close()
+            return True, url
+        except Exception:
+            return False, ""
 
     def _extract_media_from_play_page(self, play_url):
         play_html = self._get(play_url)
@@ -503,7 +558,7 @@ class Spider:
         if "/vod/play/" in url or "/vodplay/" in url:
             play_page_ref = url if url.startswith("http") else self._fix_url(url)
 
-            # 1. 优先解析当前点击的线路（含旧 CDN 节点自动迁移重试）
+            # 1. 优先解析当前点击的线路
             ok, valid_url, ref = self._resolve_single_play_page(play_page_ref)
             if ok:
                 return {
@@ -514,11 +569,11 @@ class Spider:
                     "header": self._media_header(ref),
                 }
 
-            # 2. 若当前线路彻底失效，自动尝试切换同视频其他 sid 线路 (sid 1~5)
+            # 2. 若当前线路返回 404，自动尝试切换同视频其他 sid 线路 (sid 1~4)
             sid_match = self._RE_PLAY_SID.search(play_page_ref)
             if sid_match:
                 cur_sid = sid_match.group(2)
-                for alt_sid in ("1", "2", "3", "4", "5"):
+                for alt_sid in ("1", "2", "3", "4"):
                     if alt_sid == cur_sid:
                         continue
                     alt_page = self._RE_PLAY_SID.sub(rf"\g<1>{alt_sid}\g<3>", play_page_ref)
@@ -532,7 +587,6 @@ class Spider:
                             "header": self._media_header(ref),
                         }
 
-            # 3. 均无法提取直链时，交由播放器嗅探
             return {
                 "parse": 1,
                 "jx": 0,
