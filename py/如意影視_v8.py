@@ -30,6 +30,7 @@ class Spider:
         "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
     )
 
+    # 预编译常用正则
     _RE_HTML_TAG = re.compile(r"<[^>]+>")
     _RE_SPACES = re.compile(r"\s+")
 
@@ -61,6 +62,7 @@ class Spider:
     _RE_RAW_MEDIA = re.compile(r'["\'](https?://[^"\'\s<>]+?\.(?:m3u8|mp4)(?:\?[^"\'\s<>]*)?)["\']', re.I)
     _RE_STREAM_INF = re.compile(r"#EXT-X-STREAM-INF[^\n]*\n\s*([^\n#]+)")
     _RE_PLAY_SID = re.compile(r"(/sid/)(\d+)(/nid/)", re.I)
+    _RE_RYPLAY_CDN = re.compile(r"^(https?://)([^/]*ryplay\d*\.com)(/.*)$", re.I)
 
     def __init__(self):
         self.host = "https://www.rytv.tv"
@@ -78,6 +80,7 @@ class Spider:
         self._session = None
         self._mcache = {}
 
+    # ---------- 基础接口 ----------
     def getName(self):
         return "如意视频"
 
@@ -107,6 +110,7 @@ class Spider:
         self.filters = {cid: list(sort_filter) for cid, _ in self._CHANNELS}
         return None
 
+    # ---------- 会话 ----------
     @property
     def session(self):
         if self._session is None:
@@ -155,6 +159,7 @@ class Spider:
                 time.sleep(0.4 * (attempt + 1))
         raise last_err
 
+    # ---------- 首页 ----------
     def homeContent(self, filter=None):
         cards = []
         try:
@@ -169,6 +174,7 @@ class Spider:
     def homeVideoContent(self):
         return {"list": self.homeContent().get("list", [])}
 
+    # ---------- 分类列表 ----------
     def categoryContent(self, tid, pg=1, filter=None, extend=None):
         if not isinstance(extend, dict):
             extend = {}
@@ -199,6 +205,7 @@ class Spider:
             "list": cards,
         }
 
+    # ---------- 搜索 ----------
     def searchContent(self, key, quick=False, pg="1"):
         key = "" if key is None else str(key).strip()
         page = self._safe_page(pg, 1)
@@ -302,7 +309,6 @@ class Spider:
         }]}
 
     def _maccms_playlists(self, page, vid):
-        # 提取所有可能的线路标签
         tab_names = re.findall(
             r'<(?:a|li|span|h3|h4|div)\b[^>]*class="[^"]*(?:tab|play-from|hl-tabs-btn|nav-link|from|channel)[^"]*"[^>]*>([\s\S]*?)</(?:a|li|span|h3|h4|div)>',
             page,
@@ -314,7 +320,6 @@ class Spider:
             if 1 <= len(txt) <= 20 and txt not in clean_tabs and txt not in ("播放", "简介", "详情", "评论"):
                 clean_tabs.append(txt)
 
-        # 宽容匹配所有指向该 vid 的播放页链接
         all_links = re.findall(
             rf'<a\b[^>]*?\bhref=["\']([^"\']*?(?:/vod/play/[^"\']*?id/{re.escape(vid)}[^"\']*|/vodplay/{re.escape(vid)}-\d+-\d+\.html))["\'][^>]*>([\s\S]*?)</a>',
             page,
@@ -378,7 +383,7 @@ class Spider:
         m = re.search(rf"{label}[：:]\s*(?:<[^>]+>)*\s*([\s\S]*?)\s*</(?:span|p|div|li)>", page)
         return self._text(m.group(1)) if m else ""
 
-    # ---------- 播放与死链自动切换 ----------
+    # ---------- 播放与死链/旧CDN自动迁移切换 ----------
     def _media_header(self, referer=""):
         ref = str(referer or "").strip()
         return {
@@ -398,36 +403,51 @@ class Spider:
 
     def _check_and_resolve_media(self, url, head):
         """
-        验证流媒体直链是否有效（排除 404 死链），若是 Master M3U8 则自动解析出子播放列表。
-        返回: (是否有效, 最终可用 URL)
+        验证流媒体直链是否有效（排除 404 死链）：
+        1. 若旧 CDN 域名（如 cdn1.ryplay1.com）返回 404，自动尝试替换为新节点（如 svip.ryplay14.com）重试。
+        2. 若是 Master M3U8，自动解析出子播放列表直链。
         """
         if not url:
             return False, ""
         if url in self._mcache:
             return True, self._mcache[url]
-        try:
-            r = self.session.get(url, headers=head, timeout=10, stream=True)
-            status = r.status_code
-            if status != 200:
+
+        candidates = [url]
+        m_cdn = self._RE_RYPLAY_CDN.match(url)
+        if m_cdn:
+            scheme, old_host, path = m_cdn.groups()
+            for new_host in ("svip.ryplay14.com", "cdn.ryplay14.com", "vip.ryplay14.com"):
+                if new_host.lower() != old_host.lower():
+                    candidates.append(f"{scheme}{new_host}{path}")
+
+        for cand_url in candidates:
+            try:
+                r = self.session.get(cand_url, headers=head, timeout=8, stream=True)
+                if r.status_code != 200:
+                    r.close()
+                    continue
+
+                if ".m3u8" in cand_url.lower():
+                    text = r.text or ""
+                    r.close()
+                    if "#EXTM3U" not in text:
+                        continue
+                    final_u = cand_url
+                    if "#EXT-X-STREAM-INF" in text:
+                        sub = self._sub_url(cand_url, text)
+                        if sub:
+                            final_u = sub
+                    if len(self._mcache) > 100:
+                        self._mcache.clear()
+                    self._mcache[url] = final_u
+                    return True, final_u
+
                 r.close()
-                return False, ""
-            if ".m3u8" in url.lower():
-                text = r.text or ""
-                r.close()
-                if "#EXTM3U" not in text:
-                    return False, ""
-                if "#EXT-X-STREAM-INF" in text:
-                    sub = self._sub_url(url, text)
-                    if sub:
-                        if len(self._mcache) > 100:
-                            self._mcache.clear()
-                        self._mcache[url] = sub
-                        return True, sub
-                return True, url
-            r.close()
-            return True, url
-        except Exception:
-            return False, ""
+                return True, cand_url
+            except Exception:
+                continue
+
+        return False, ""
 
     def _extract_media_from_play_page(self, play_url):
         play_html = self._get(play_url)
@@ -453,7 +473,6 @@ class Spider:
         return "", ""
 
     def _resolve_single_play_page(self, play_page_url):
-        """解析单个播放页，返回 (是否为直链, 可用媒体地址, Referer)"""
         try:
             extracted_url, _ = self._extract_media_from_play_page(play_page_url)
             if not extracted_url:
@@ -484,7 +503,7 @@ class Spider:
         if "/vod/play/" in url or "/vodplay/" in url:
             play_page_ref = url if url.startswith("http") else self._fix_url(url)
 
-            # 1. 优先解析用户点击的当前线路
+            # 1. 优先解析当前点击的线路（含旧 CDN 节点自动迁移重试）
             ok, valid_url, ref = self._resolve_single_play_page(play_page_ref)
             if ok:
                 return {
@@ -495,7 +514,7 @@ class Spider:
                     "header": self._media_header(ref),
                 }
 
-            # 2. 若当前线路返回 404 死链（如旧 CDN 节点失效），自动尝试切换其他 sid 线路 (sid 1~5)
+            # 2. 若当前线路彻底失效，自动尝试切换同视频其他 sid 线路 (sid 1~5)
             sid_match = self._RE_PLAY_SID.search(play_page_ref)
             if sid_match:
                 cur_sid = sid_match.group(2)
