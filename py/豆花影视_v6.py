@@ -17,10 +17,13 @@ import json
 import urllib.parse
 from datetime import datetime
 import requests
+import urllib3
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from lxml import etree
 from base.spider import Spider
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 class Spider(Spider):
@@ -85,7 +88,7 @@ class Spider(Spider):
     def _refresh_sion_id(self):
         """当返回异常或空列表时，重新访问首页获取有效会话与 sion_id"""
         try:
-            r = self.session.get(f"{self.host}/", timeout=15, allow_redirects=True)
+            r = self.session.get(f"{self.host}/", timeout=15, allow_redirects=True, verify=False)
             r.encoding = 'utf-8'
             self._sync_sion_id(r.url)
             self._sync_sion_id(r.text)
@@ -95,7 +98,13 @@ class Spider(Spider):
 
     def _get(self, url, params=None, allow_redirects=True, timeout=15):
         """发送 GET 请求并持续同步 sion_id"""
-        r = self.session.get(url, params=params, timeout=timeout, allow_redirects=allow_redirects)
+        r = self.session.get(
+            url,
+            params=params,
+            timeout=timeout,
+            allow_redirects=allow_redirects,
+            verify=False,
+        )
         r.encoding = 'utf-8'
         self._sync_sion_id(r.url)
         self._sync_sion_id(r.text)
@@ -129,8 +138,19 @@ class Spider(Spider):
                 qs[k] = v
         return f"{self.host}/{path.lstrip('/')}?{urllib.parse.urlencode(qs)}"
 
+    def _get_proxy_base(self):
+        """兼容不同壳（影视仓/TVBox/修狗TV）的本地代理基础地址"""
+        if hasattr(self, 'getProxyUrl'):
+            try:
+                base = self.getProxyUrl()
+                if base:
+                    return base
+            except Exception:
+                pass
+        return f"http://127.0.0.1:9978/proxy?do=py&siteKey={urllib.parse.quote(self.name)}"
+
     def _build_play_result(self, url, parse=0, full_header=False, referer=None):
-        """统一构造 playerContent 返回结构"""
+        """统一构造 playerContent 返回结构（HTTPS 媒体流走 localProxy 绕过证书校验）"""
         ref = referer or f"{self.host}/"
         if full_header:
             header = dict(self.header)
@@ -140,6 +160,20 @@ class Spider(Spider):
                 "User-Agent": self.header["User-Agent"],
                 "Referer": ref,
             }
+
+        if parse == 0 and url.startswith("https://"):
+            proxy_base = self._get_proxy_base()
+            sep = "&" if "?" in proxy_base else "?"
+            enc_url = urllib.parse.quote(url, safe="")
+            enc_ref = urllib.parse.quote(ref, safe="")
+            proxy_url = f"{proxy_base}{sep}type=m3u8&url={enc_url}&ref={enc_ref}"
+            return {
+                "parse": 0,
+                "playUrl": "",
+                "url": proxy_url,
+                "header": json.dumps(header, ensure_ascii=False),
+            }
+
         return {
             "parse": parse,
             "playUrl": "",
@@ -516,7 +550,7 @@ class Spider(Spider):
         for prefix in ('movie', 'tv'):
             url = f"{self.host}/{prefix}/{pure_id}.html?sion_id={self.sion_id}"
             try:
-                r = self.session.get(url, timeout=15, allow_redirects=True)
+                r = self.session.get(url, timeout=15, allow_redirects=True, verify=False)
                 if r.status_code == 200:
                     r.encoding = 'utf-8'
                     self._sync_sion_id(r.url)
@@ -650,11 +684,10 @@ class Spider(Spider):
         return s.replace('\\/', '/')
 
     def _extract_aa_url(self, html):
-        """从播放页播放器配置中提取真实视频 URL（兼容 xgplay / JSON.parse / 明文配置）"""
+        """从播放页播放器配置中提取真实视频 URL"""
         if not html:
             return None
 
-        # 1. 解析 aa: JSON.parse('...') 或 aa: JSON.parse("...")
         for pat in (
             r"aa\s*:\s*JSON\.parse\s*\(\s*'(\{.*?\})'\s*\)",
             r'aa\s*:\s*JSON\.parse\s*\(\s*"(\{.*?\})"\s*\)',
@@ -672,7 +705,6 @@ class Spider(Spider):
 
         decoded_html = self._decode_js_escapes(html)
 
-        # 2. 优先匹配 xgplay 系列或明确带 .m3u8 的直链（支持单引号、双引号、反引号）
         for pat in (
             r'["\'`]((?:https?:)?//[^"\'`\s<>]*xgplay[^"\'`\s<>]+\.m3u8[^"\'`\s<>]*)["\'`]',
             r'["\'`]((?:https?:)?//[^"\'`\s<>]+/index\.m3u8[^"\'`\s<>]*)["\'`]',
@@ -699,7 +731,7 @@ class Spider(Spider):
             visited.add(current)
 
             try:
-                r = self.session.get(current, timeout=15, allow_redirects=True)
+                r = self.session.get(current, timeout=15, allow_redirects=True, verify=False)
             except Exception:
                 return current
 
@@ -720,7 +752,7 @@ class Spider(Spider):
                     if sub_url in visited:
                         continue
                     try:
-                        sr = self.session.get(sub_url, timeout=12, allow_redirects=True)
+                        sr = self.session.get(sub_url, timeout=12, allow_redirects=True, verify=False)
                         sub_final = sr.url or sub_url
                         sub_text = sr.text or ''
                         if '#EXTINF' in sub_text:
@@ -752,20 +784,17 @@ class Spider(Spider):
             play_url = id if id.startswith('http') else self._fix_url(id)
             html = self._get(play_url)
 
-            # 1. 主路径：提取配置中的真实地址并解析多级 m3u8
             real_url = self._extract_aa_url(html)
             if real_url:
                 resolved = self._resolve_play_url(real_url)
                 if resolved:
                     return self._build_play_result(resolved, parse=0, referer=f"{self.host}/")
 
-            # 2. 兜底1：直接匹配全文中的 m3u8 链接
             decoded_html = self._decode_js_escapes(html)
             m3u8_match = re.search(r'["\'`]((?:https?:)?//[^"\'`\s<>]+\.m3u8[^"\'`\s<>]*)["\'`]', decoded_html)
             if m3u8_match:
                 return self._build_play_result(self._fix_url(m3u8_match.group(1)), parse=0, referer=f"{self.host}/")
 
-            # 3. 兜底2：直接匹配常见视频直链
             video_match = re.search(
                 r'["\'`]((?:https?:)?//[^"\'`\s<>]+\.(?:mp4|flv|ts|mkv)[^"\'`\s<>]*)["\'`]',
                 decoded_html,
@@ -773,7 +802,6 @@ class Spider(Spider):
             if video_match:
                 return self._build_play_result(self._fix_url(video_match.group(1)), parse=0, referer=f"{self.host}/")
 
-            # 4. 最终兜底：交给修狗TV内置嗅探器解析播放页
             return self._build_play_result(play_url, parse=1, full_header=True, referer=play_url)
         except Exception:
             if play_url:
@@ -812,6 +840,68 @@ class Spider(Spider):
         except Exception:
             return {'list': [], 'page': 1, 'pagecount': 0, 'limit': 0, 'total': 0}
 
+    # ==================== 本地代理（绕过媒体服务器 SSL 证书错误） ====================
+
+    def localProxy(self, params):
+        """本地代理转发 m3u8 播放列表、AES 密钥及视频切片，忽略目标服务器 SSL 证书错误"""
+        target_url = urllib.parse.unquote(params.get("url", ""))
+        ref = urllib.parse.unquote(params.get("ref", f"{self.host}/"))
+        if not target_url:
+            return [404, "text/plain", b"Missing url"]
+
+        req_headers = {
+            "User-Agent": self.header["User-Agent"],
+            "Referer": ref,
+        }
+        try:
+            r = self.session.get(
+                target_url,
+                headers=req_headers,
+                timeout=15,
+                allow_redirects=True,
+                verify=False,
+            )
+            final_url = r.url or target_url
+            content_type = r.headers.get("Content-Type", "application/vnd.apple.mpegurl")
+            proxy_base = self._get_proxy_base()
+            sep = "&" if "?" in proxy_base else "?"
+            enc_ref = urllib.parse.quote(ref, safe="")
+
+            # 若为 m3u8 文本，重写其中的 AES KEY URI 与分片/子流路径走本地代理
+            if ".m3u8" in final_url.lower() or r.text.lstrip().startswith("#EXTM3U"):
+                lines = []
+                for line in r.text.splitlines():
+                    stripped = line.strip()
+                    if not stripped:
+                        lines.append(line)
+                        continue
+                    # 处理 #EXT-X-KEY:METHOD=AES-128,URI="..." 中的密钥链接
+                    if stripped.startswith("#EXT-X-KEY") and 'URI="' in stripped:
+                        def _rewrite_key_uri(match):
+                            abs_key = urllib.parse.urljoin(final_url, match.group(1))
+                            if abs_key.startswith("https://"):
+                                enc_key = urllib.parse.quote(abs_key, safe="")
+                                return f'URI="{proxy_base}{sep}type=key&url={enc_key}&ref={enc_ref}"'
+                            return f'URI="{abs_key}"'
+
+                        lines.append(re.sub(r'URI="([^"]+)"', _rewrite_key_uri, stripped))
+                    elif not stripped.startswith("#"):
+                        abs_seg = urllib.parse.urljoin(final_url, stripped)
+                        if abs_seg.startswith("https://"):
+                            enc_seg = urllib.parse.quote(abs_seg, safe="")
+                            seg_type = "m3u8" if ".m3u8" in abs_seg.lower() else "ts"
+                            lines.append(f"{proxy_base}{sep}type={seg_type}&url={enc_seg}&ref={enc_ref}")
+                        else:
+                            lines.append(abs_seg)
+                    else:
+                        lines.append(line)
+                return [200, "application/vnd.apple.mpegurl", "\n".join(lines).encode("utf-8")]
+
+            # 视频分片与密钥直接透传二进制数据
+            return [r.status_code, content_type, r.content]
+        except Exception as e:
+            return [502, "text/plain", str(e).encode("utf-8")]
+
     # ==================== 辅助方法 ====================
 
     def isVideoFormat(self, url):
@@ -823,9 +913,6 @@ class Spider(Spider):
 
     def manualVideoCheck(self):
         pass
-
-    def localProxy(self, params):
-        return None
 
     def destroy(self):
         if hasattr(self, 'session') and self.session:
