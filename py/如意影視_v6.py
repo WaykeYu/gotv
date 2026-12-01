@@ -281,7 +281,6 @@ class Spider:
         info = self._info_of(page, vid)
         names, groups = self._maccms_playlists(page, vid)
 
-        # 兜底构造第1集播放页链接
         if not names:
             names = ["默认线路"]
             groups = [f"正片${self.host}/index.php/vod/play/id/{vid}/sid/1/nid/1.html"]
@@ -303,7 +302,6 @@ class Spider:
         }]}
 
     def _maccms_playlists(self, page, vid):
-        # 提取线路名标签
         tab_names = re.findall(
             r'<(?:a|li|span|h3|h4)\b[^>]*class="[^"]*(?:tab|play-from|hl-tabs-btn|nav-link|from)[^"]*"[^>]*>([\s\S]*?)</(?:a|li|span|h3|h4)>',
             page,
@@ -311,7 +309,6 @@ class Spider:
         )
         clean_tabs = [self._text(t) for t in tab_names if 1 <= len(self._text(t)) <= 20]
 
-        # 全页扫描包含该 vid 的播放链接，按 sid 自动分组，不限制外层标签是否为 <ul>
         all_links = re.findall(
             rf'<a\b[^>]*?\bhref=["\']([^"\']*?(?:/vod/play/[^"\']*?id/{re.escape(vid)}[^"\']*|/vodplay/{re.escape(vid)}-\d+-\d+\.html))["\'][^>]*>([\s\S]*?)</a>',
             page,
@@ -322,7 +319,6 @@ class Spider:
         sid_order = []
         for href, raw_title in all_links:
             ep_title = self._text(raw_title)
-            # 过滤掉封面图或“立即播放”按钮上的空标题/重复主按钮
             if not ep_title or ep_title in ("立即播放", "播放", "在线观看"):
                 continue
             sid_m = re.search(r"(?:/sid/|-)(\d+)(?:/nid/|-)", href)
@@ -376,26 +372,7 @@ class Spider:
         m = re.search(rf"{label}[：:]\s*(?:<[^>]+>)*\s*([\s\S]*?)\s*</(?:span|p|div|li)>", page)
         return self._text(m.group(1)) if m else ""
 
-    # ---------- 播放与本地代理 ----------
-    def getProxyUrl(self, local=True):
-        try:
-            from com.github.catvod import Proxy as _CatProxy
-            try:
-                return f"{_CatProxy.getUrl(local)}?do=py"
-            except Exception:
-                return f"{_CatProxy.getUrl()}?do=py"
-        except Exception:
-            return "http://127.0.0.1:9978/proxy?do=py"
-
-    def _proxy_url(self, url, kind="media", referer=None):
-        root = self.getProxyUrl(True) or "http://127.0.0.1:9978/proxy?do=py"
-        sep = "&" if "?" in root else "?"
-        u = f"{root}{sep}type={kind}&url={quote(str(url or ''), safe='')}"
-        ref = str(referer or "").strip()
-        if ref.startswith("http"):
-            u += f"&referer={quote(ref, safe='')}"
-        return u
-
+    # ---------- 播放（直连真实流媒体，避免 127.0.0.1:9978 端口未监听报错） ----------
     def _media_header(self, referer=""):
         ref = str(referer or "").strip()
         return {
@@ -423,54 +400,22 @@ class Spider:
         path = m.group(1).strip()
         return path if path.startswith("http") else urljoin(url, path)
 
-    def _playlist(self, url, head):
-        target_url = self._mcache.get(url, url)
-        r = self._fetch_bin(target_url, head, 20)
+    def _resolve_sub_playlist(self, url, head):
+        """若为主播放列表(Master M3U8)，直接解析出子播放列表直链，加快播放器起播"""
+        if url in self._mcache:
+            return self._mcache[url]
+        r = self._fetch_bin(url, head, 15)
         if r is None:
-            return target_url, ""
+            return url
         text = r.text or ""
-        if "#EXTINF" not in text or "#EXT-X-STREAM-INF" not in text:
-            return target_url, text
-
-        sub = self._sub_url(target_url, text)
-        if not sub:
-            return target_url, text
-        r2 = self._fetch_bin(sub, head, 20)
-        t2 = r2.text if r2 is not None else ""
-        if r2 is None or "#EXTINF" not in t2:
-            return target_url, text
-        if len(self._mcache) > 100:
-            self._mcache.clear()
-        self._mcache[url] = sub
-        return sub, t2
-
-    def _rewrite_m3u8(self, text, base, referer=""):
-        root = self.getProxyUrl(True) or "http://127.0.0.1:9978/proxy?do=py"
-        sep = "&" if "?" in root else "?"
-        ref = str(referer or "").strip()
-        ref_suffix = f"&referer={quote(ref, safe='')}" if ref.startswith("http") else ""
-
-        def _rp(m):
-            v = m.group(2)
-            if not v.startswith("http"):
-                v = urljoin(base, v)
-            return m.group(1) + self._proxy_url(v, "media", ref if ref_suffix else "") + m.group(3)
-
-        out = []
-        for raw in (text or "").splitlines():
-            line = raw.strip()
-            if not line:
-                out.append("")
-                continue
-            if line.startswith("#"):
-                if "URI=" in line:
-                    line = self._RE_M3U8_URI.sub(_rp, line)
-                out.append(line)
-                continue
-            seg_url = line if line.startswith("http") else urljoin(base, line)
-            out.append(f"{root}{sep}type=ts&url={quote(seg_url, safe='')}{ref_suffix}")
-
-        return "\n".join(out) + "\n"
+        if "#EXT-X-STREAM-INF" in text:
+            sub = self._sub_url(url, text)
+            if sub:
+                if len(self._mcache) > 100:
+                    self._mcache.clear()
+                self._mcache[url] = sub
+                return sub
+        return url
 
     def _extract_media_from_play_page(self, play_url):
         play_html = self._get(play_url)
@@ -490,7 +435,6 @@ class Spider:
             except Exception:
                 pass
 
-        # 若未找到 player_aaaa，尝试直接从 HTML 提取 m3u8/mp4 直链
         raw_m = self._RE_RAW_MEDIA.search(play_html)
         if raw_m:
             return raw_m.group(1).replace("\\/", "/"), ""
@@ -505,10 +449,9 @@ class Spider:
         if "/vod/play/" in url or "/vodplay/" in url:
             play_page_ref = url if url.startswith("http") else self._fix_url(url)
             try:
-                extracted_url, player_from = self._extract_media_from_play_page(play_page_ref)
+                extracted_url, _ = self._extract_media_from_play_page(play_page_ref)
                 if extracted_url:
                     url = extracted_url
-                    # 若提取出的仍非直链（例如第三方解析页），尝试跟进抓取一层
                     if not self._is_media(url) and url.startswith("http"):
                         sub_html = self._get(url, referer=play_page_ref)
                         sub_m = self._RE_RAW_MEDIA.search(sub_html)
@@ -518,7 +461,6 @@ class Spider:
             except Exception:
                 pass
 
-        # 若仍不是直接的流媒体后缀（或无法直接播放），交由播放器内置嗅探器处理
         if not url or not self._is_media(url):
             target = url if url.startswith("http") else play_page_ref
             return {
@@ -529,68 +471,24 @@ class Spider:
                 "header": self._media_header(play_page_ref),
             }
 
-        # MP4 直链直接返回给播放器，无需走本地 M3U8 切片代理
-        if ".mp4" in url.lower() and ".m3u8" not in url.lower():
-            return {
-                "parse": 0,
-                "jx": 0,
-                "playUrl": "",
-                "url": url,
-                "header": self._media_header(play_page_ref),
-            }
+        head = self._media_header(play_page_ref)
+        # 如果是 m3u8，提前解析出最终子 m3u8 直链并直接交给播放器播放（不再经由 127.0.0.1:9978）
+        if ".m3u8" in url.lower():
+            try:
+                url = self._resolve_sub_playlist(url, head)
+            except Exception:
+                pass
 
-        try:
-            base, body = self._playlist(url, self._media_header(play_page_ref))
-        except Exception:
-            base, body = url, ""
-
-        target = base if (body and "#EXTINF" in body) else url
         return {
             "parse": 0,
             "jx": 0,
             "playUrl": "",
-            "url": self._proxy_url(target, "m3u8", play_page_ref),
-            "header": self._media_header(play_page_ref),
-            "format": "application/x-mpegURL",
+            "url": url,
+            "header": head,
         }
 
     def localProxy(self, param):
-        try:
-            if isinstance(param, str):
-                param = json.loads(param)
-            if not isinstance(param, dict):
-                param = {}
-
-            kind = self._first_str(param.get("type") or param.get("action") or param.get("do")).lower()
-            url = unquote(self._first_str(param.get("url"))).replace("\\/", "/").strip()
-            referer = unquote(self._first_str(param.get("referer") or param.get("ref"))).strip()
-
-            if not url:
-                return [404, "text/plain", "Not Found"]
-            if url.startswith("//"):
-                url = f"https:{url}"
-            if not url.startswith("http"):
-                return [404, "text/plain", "Unsupported"]
-
-            if not kind or kind in ("py", "proxy", "media"):
-                kind = "m3u8" if "m3u8" in url.lower() else "ts"
-
-            head = self._media_header(referer)
-            if kind == "m3u8" or ".m3u8" in url.lower():
-                base, body = self._playlist(url, head)
-                if not body:
-                    return [404, "text/plain", "Fetch Failed"]
-                data = self._rewrite_m3u8(body, base, referer)
-                return [200, "application/vnd.apple.mpegurl", data]
-
-            r = self._fetch_bin(url, head, 20)
-            if r is None or not r.content:
-                return [404, "text/plain", "Fetch Failed"]
-            body = r.content
-            mime = "video/mp2t" if body[:1] == b"\x47" else "application/octet-stream"
-            return [200, mime, body]
-        except Exception:
-            return [500, "text/plain", "proxy error"]
+        return [404, "text/plain", "Disabled"]
 
     def _is_media(self, url):
         low = str(url or "").lower()
