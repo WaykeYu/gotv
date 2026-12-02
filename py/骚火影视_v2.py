@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# by @嗷呜 (optimized)
+# by @嗷呜 (optimized & integrated)
 import base64
 import re
 from urllib.parse import urljoin, urlparse
@@ -10,6 +10,7 @@ from base.spider import Spider
 class Spider(Spider):
     HEADERS = {
         'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'accept-encoding': 'gzip, deflate',
         'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
         'sec-ch-ua': '"Not/A)Brand";v="8", "Chromium";v="130", "Google Chrome";v="130"',
         'sec-ch-ua-mobile': '?1',
@@ -115,7 +116,7 @@ class Spider(Spider):
             'vod_content': raw_content.split('\n')[0].strip() if raw_content else '',
         }
 
-        sources = list(doc('.play_from ul li').items())
+        sources = list(doc('.play_from .from_list li, .play_from ul li').items())
         play_lists = list(doc('ul.play_list li').items())
         play_from, play_url = [], []
 
@@ -138,44 +139,50 @@ class Spider(Spider):
         return {'list': []}
 
     def playerContent(self, flag, id, vipFlags):
-        page_url = urljoin(f"{self.host}/", id)
-        doc = self.getpq(id)
-        play_url, parse_flag = page_url, 1
+        page_url = urljoin(f"{self.host}/", str(id).lstrip('/')) if not str(id).startswith('http') else str(id)
+        doc = self.getpq(page_url)
+
+        play_url = page_url
+        parse_flag = 1
+        player_referer = f"{self.host}/"
+        player_ua = self.HEADERS['user-agent']
 
         try:
-            surl = doc('section[style*="padding-top"] iframe').eq(0).attr('src')
+            surl = (
+                doc('section[style*="padding-top"] iframe').eq(0).attr('src')
+                or doc('iframe').eq(0).attr('src')
+            )
             if surl:
                 surl = urljoin(page_url, surl)
-                script_html = pq(self.fetch(surl, headers=self.headers).text)('body script').html() or ''
-                payload = self.extract_values(script_html)
-                if payload.get('key'):
-                    payload['key'] = self.hhh(payload['key'])
+                parsed_iframe = urlparse(surl)
+                iframe_origin = f"{parsed_iframe.scheme}://{parsed_iframe.netloc}/"
+                player_referer = iframe_origin
 
-                parsed = urlparse(surl)
-                origin = f"{parsed.scheme}://{parsed.netloc}"
-                api_headers = {
+                iframe_headers = {
                     **self.headers,
-                    'accept': 'application/json, text/javascript, */*; q=0.01',
-                    'cache-control': 'no-cache',
-                    'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
-                    'origin': origin,
-                    'pragma': 'no-cache',
-                    'referer': surl,
-                    'x-requested-with': 'XMLHttpRequest',
+                    'referer': page_url,
                 }
-                resp_json = self.post(f"{origin}/api.php", headers=api_headers, data=payload).json()
-                if isinstance(resp_json, dict) and resp_json.get('url'):
-                    play_url, parse_flag = resp_json['url'], 0
+                iframe_html = self.fetch(surl, headers=iframe_headers).text
+
+                # 1. 嘗試直接從 iframe 原始碼/腳本中提取 .m3u8 連結
+                m3u8_matches = re.findall(r'https?://[^\s\'"<>\\]+\.m3u8[^\s\'"<>\\]*', iframe_html)
+                if m3u8_matches:
+                    play_url = m3u8_matches[0].replace('\\/', '/')
+                    parse_flag = 0
+                else:
+                    # 2. 若未直接出現 .m3u8，改將 surl 交給嗅探/解析（parse=1）
+                    play_url = surl
+                    parse_flag = 1
+                    self.log(f"未在 iframe 靜態內容直接找到 m3u8，改交由嗅探解析: {surl}")
         except Exception as e:
-            self.log(f"playerContent 解析失败，改用嗅探: {e}")
+            self.log(f"playerContent 處理異常: {e}")
 
         player_headers = {
-            'User-Agent': self.HEADERS['user-agent'],
-            'sec-ch-ua-platform': self.HEADERS['sec-ch-ua-platform'],
-            'sec-ch-ua': self.HEADERS['sec-ch-ua'],
-            'sec-fetch-dest': 'video',
-            'referer': f"{self.host}/",
-            'accept-language': self.HEADERS['accept-language'],
+            'User-Agent': player_ua,
+            'Referer': player_referer,
+            'Origin': player_referer.rstrip('/'),
+            'Accept': '*/*',
+            'Accept-Language': self.HEADERS['accept-language'],
         }
         return {'parse': parse_flag, 'url': play_url, 'header': player_headers}
 
@@ -239,7 +246,6 @@ class Spider(Spider):
         if not encoded_str:
             return ""
         decoded = base64.b64decode(encoded_str).decode('utf-8', errors='replace')
-        # 依密文長度由長到短排序，避免短前綴提前匹配
         sorted_keys = sorted(self.HHH_MAP.keys(), key=len, reverse=True)
         pattern = re.compile('|'.join(re.escape(k) for k in sorted_keys))
         return pattern.sub(lambda m: self.HHH_MAP[m.group(0)], decoded)
