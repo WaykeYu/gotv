@@ -291,43 +291,59 @@ RE_IMG_SRC = re.compile(r'<img\b[^>]*\bsrc="(?!data:image)([^"]+)"')
 RE_REMARKS = re.compile(r'class="module-item-note"[^>]*>(.*?)</div>', re.DOTALL)
 RE_STRIP_TAGS = re.compile(r"<[^>]+>")
 
+import html as html_lib
+from urllib.parse import urljoin
+
+RE_CARD_ITEM = re.compile(
+    r'<a\b[^>]*\bhref="(/vod(?:play|detail)/(\d+)(?:-\d+-\d+)?\.html)"[^>]*\btitle="([^"]*)"[^>]*>(.*?)</a>',
+    re.DOTALL,
+)
+RE_DATA_ORIG_ANY = re.compile(r'\bdata-original="([^"]*)"')
+RE_NOTE_TEXT = re.compile(r'<div\b[^>]*class="[^"]*module-item-note[^"]*"[^>]*>(.*?)</div>', re.DOTALL)
+RE_TAGS = re.compile(r"<[^>]+>")
+RE_LAST_PAGE = re.compile(r'/vodshow/\d+-+[^-]*-+(\d+)-+\.html"[^>]*>尾页</a>')
+
+
+def _clean_cover(raw_url: str, base_host: str = HOST) -> str:
+    val = html_lib.unescape((raw_url or "").strip())
+    if not val or val == "/" or val.endswith("/"):
+        return ""
+    if val.startswith("//"):
+        return f"https:{val}"
+    if val.startswith("http://") or val.startswith("https://"):
+        return val
+    return urljoin(base_host, val)
+
 
 def _fetch_list(self, url):
-    html = self._get_text(url)
-    if not html:
+    html_str = self._get_text(url)
+    if not html_str:
         return []
 
     items = []
     seen = set()
 
-    for m in RE_CARD_BLOCK.finditer(html):
-        vid = m.group(1).strip()
+    for href, vid, title, inner in RE_CARD_ITEM.findall(html_str):
+        vid = vid.strip()
         if not vid or vid in seen:
             continue
 
-        full_tag_and_inner = m.group(0)
-        inner_html = m.group(2)
-
-        # 標題優先取 <a> 上的 title，其次取 <img> 的 alt
-        m_title = RE_ATTR_TITLE.search(full_tag_and_inner) or RE_ATTR_ALT.search(inner_html)
-        title = m_title.group(1).strip() if m_title else ""
-        if not title:
+        clean_title = html_lib.unescape(title).strip()
+        if not clean_title:
             continue
 
-        # 封面優先取 data-original，其次取非 base64 的 src
-        m_cover = RE_IMG_DATA_ORIG.search(inner_html) or RE_IMG_SRC.search(inner_html)
-        cover = urljoin(HOST, m_cover.group(1).strip()) if m_cover else ""
+        m_img = RE_DATA_ORIG_ANY.search(inner)
+        cover = _clean_cover(m_img.group(1) if m_img else "", HOST)
 
-        # 選填：順便抓 module-item-note 的集數/備註文字
+        m_note = RE_NOTE_TEXT.search(inner)
         remarks = ""
-        m_note = RE_REMARKS.search(inner_html)
         if m_note:
-            remarks = RE_STRIP_TAGS.sub("", m_note.group(1)).strip()
+            remarks = html_lib.unescape(RE_TAGS.sub("", m_note.group(1))).strip()
 
         seen.add(vid)
         items.append({
             "vod_id": vid,
-            "vod_name": title,
+            "vod_name": clean_title,
             "vod_pic": cover,
             "vod_remarks": remarks,
         })
