@@ -1,0 +1,11 @@
+  {
+    "key": "西瓜资源",
+    "name": "西瓜 | 采集",
+    "type": 1,
+    "api": "https://caiji.xgzyapi.com/api.php/provide/vod/",
+    "playUrl": "https://svip.xgzyplay.com/?url=",
+    "searchable": 1,
+    "quickSearch": 1,
+    "filterable": 1,
+    "changeable": 1
+  }
