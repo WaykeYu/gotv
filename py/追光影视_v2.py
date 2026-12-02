@@ -280,37 +280,59 @@ class Spider(Spider):
         except rq.RequestException:
             return ""
 
-    def _fetch_list(self, url):
-        html = self._get_text(url)
-        if not html:
-            return []
+RE_CARD_BLOCK = re.compile(
+    r'<a\b[^>]*\bhref="/(?:vodplay|voddetail)/(\d+)(?:-\d+-\d+)?\.html"[^>]*>(.*?)</a>',
+    re.DOTALL,
+)
+RE_ATTR_TITLE = re.compile(r'\btitle="([^"]+)"')
+RE_ATTR_ALT = re.compile(r'\balt="([^"]+)"')
+RE_IMG_DATA_ORIG = re.compile(r'<img\b[^>]*\bdata-original="([^"]+)"')
+RE_IMG_SRC = re.compile(r'<img\b[^>]*\bsrc="(?!data:image)([^"]+)"')
+RE_REMARKS = re.compile(r'class="module-item-note"[^>]*>(.*?)</div>', re.DOTALL)
+RE_STRIP_TAGS = re.compile(r"<[^>]+>")
 
-        items = []
-        seen = set()
 
-        for pattern, mode in LIST_PATTERNS:
-            matches = pattern.findall(html)
-            if not matches:
-                continue
-            for m in matches:
-                if mode == "vtc":
-                    vid, title, cover = m
-                else:  # "vct"
-                    vid, cover, title = m
-                if vid in seen:
-                    continue
-                seen.add(vid)
-                items.append({
-                    "vod_id": vid,
-                    "vod_name": title.strip(),
-                    "vod_pic": urljoin(HOST, cover),
-                    "vod_remarks": "",
-                })
-            if items:
-                break
+def _fetch_list(self, url):
+    html = self._get_text(url)
+    if not html:
+        return []
 
-        return items
+    items = []
+    seen = set()
 
+    for m in RE_CARD_BLOCK.finditer(html):
+        vid = m.group(1).strip()
+        if not vid or vid in seen:
+            continue
+
+        full_tag_and_inner = m.group(0)
+        inner_html = m.group(2)
+
+        # 標題優先取 <a> 上的 title，其次取 <img> 的 alt
+        m_title = RE_ATTR_TITLE.search(full_tag_and_inner) or RE_ATTR_ALT.search(inner_html)
+        title = m_title.group(1).strip() if m_title else ""
+        if not title:
+            continue
+
+        # 封面優先取 data-original，其次取非 base64 的 src
+        m_cover = RE_IMG_DATA_ORIG.search(inner_html) or RE_IMG_SRC.search(inner_html)
+        cover = urljoin(HOST, m_cover.group(1).strip()) if m_cover else ""
+
+        # 選填：順便抓 module-item-note 的集數/備註文字
+        remarks = ""
+        m_note = RE_REMARKS.search(inner_html)
+        if m_note:
+            remarks = RE_STRIP_TAGS.sub("", m_note.group(1)).strip()
+
+        seen.add(vid)
+        items.append({
+            "vod_id": vid,
+            "vod_name": title,
+            "vod_pic": cover,
+            "vod_remarks": remarks,
+        })
+
+    return items
     def _extract_player_data(self, path):
         html = self._get_text(urljoin(HOST, path))
         if not html:
