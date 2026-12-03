@@ -2,28 +2,8 @@
   "spider": "./custom_spider.jar;md5;auto",
   "sites": [
     {
-      "key": "py_撸一天<18+>",
-      "name": "[PY] 撸一天<18+> (94ms)",
-      "type": 3,
-      "api": "./py/撸一天<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://luyitian.com"
-    },
-    {
-      "key": "py_蛋蛋魔法",
-      "name": "[PY] 蛋蛋魔法 (97ms)",
-      "type": 3,
-      "api": "./py/蛋蛋魔法.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.ddmf.net"
-    },
-    {
       "key": "py_禁片天堂<18+>",
-      "name": "[PY] 禁片天堂<18+> (100ms)",
+      "name": "[PY] 禁片天堂<18+> (104ms)",
       "type": 3,
       "api": "./py/禁片天堂<18+>.py",
       "searchable": 1,
@@ -32,38 +12,8 @@
       "ext": "https://jptt.tv/tag_list"
     },
     {
-      "key": "py_星梦Asmr<18+>",
-      "name": "[PY] 星梦Asmr<18+> (101ms)",
-      "type": 3,
-      "api": "./py/星梦Asmr<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.asmrzy.top"
-    },
-    {
-      "key": "py_AV大平台<18+>",
-      "name": "[PY] AV大平台<18+> (109ms)",
-      "type": 3,
-      "api": "./py/AV大平台<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://porndav.com"
-    },
-    {
-      "key": "py_韩国色情电影<18+>",
-      "name": "[PY] 韩国色情电影<18+> (120ms)",
-      "type": 3,
-      "api": "./py/韩国色情电影<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://koreanpornmovie.com"
-    },
-    {
       "key": "py_久久視頻_18+_",
-      "name": "[PY] 久久視頻_18+_ (132ms)",
+      "name": "[PY] 久久視頻_18+_ (107ms)",
       "type": 3,
       "api": "./py/久久視頻_18+_.py",
       "searchable": 1,
@@ -72,28 +22,8 @@
       "ext": "https://ww.jiujiu.one"
     },
     {
-      "key": "py_麻豆社<18+>",
-      "name": "[PY] 麻豆社<18+> (140ms)",
-      "type": 3,
-      "api": "./py/麻豆社<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://madou.club"
-    },
-    {
-      "key": "py_stripchat<18+>",
-      "name": "[PY] stripchat<18+> (186ms)",
-      "type": 3,
-      "api": "./py/stripchat<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://zh.stripchat.com"
-    },
-    {
       "key": "py_ptt_red<18+>",
-      "name": "[PY] ptt_red<18+> (198ms)",
+      "name": "[PY] ptt_red<18+> (113ms)",
       "type": 3,
       "api": "./py/ptt_red<18+>.py",
       "searchable": 1,
@@ -102,48 +32,28 @@
       "ext": "https://ptt.red"
     },
     {
-      "key": "py_亚色影库<18+>",
-      "name": "[PY] 亚色影库<18+> (204ms)",
+      "key": "py_蛋蛋魔法",
+      "name": "[PY] 蛋蛋魔法 (128ms)",
       "type": 3,
-      "api": "./py/亚色影库<18+>.py",
+      "api": "./py/蛋蛋魔法.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.yasetube.com"
+      "ext": "https://www.ddmf.net"
     },
     {
-      "key": "py_黃果短劇<18+>",
-      "name": "[PY] 黃果短劇<18+> (208ms)",
+      "key": "py_麻豆社<18+>",
+      "name": "[PY] 麻豆社<18+> (137ms)",
       "type": 3,
-      "api": "./py/黃果短劇<18+>.py",
+      "api": "./py/麻豆社<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://huangguodrama.ai"
-    },
-    {
-      "key": "py_Hanime_v1<18+>",
-      "name": "[PY] Hanime_v1<18+> (277ms)",
-      "type": 3,
-      "api": "./py/Hanime_v1<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://hanime1.me"
-    },
-    {
-      "key": "py_七七影視",
-      "name": "[PY] 七七影視 (297ms)",
-      "type": 3,
-      "api": "./py/七七影視.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.7749tv.cc"
+      "ext": "https://madou.club"
     },
     {
       "key": "py_怦然心动<18+>",
-      "name": "[PY] 怦然心动<18+> (302ms)",
+      "name": "[PY] 怦然心动<18+> (140ms)",
       "type": 3,
       "api": "./py/怦然心动<18+>.py",
       "searchable": 1,
@@ -152,18 +62,8 @@
       "ext": "https://prshinezenx.blog"
     },
     {
-      "key": "py_mjv011<18+>",
-      "name": "[PY] mjv011<18+> (313ms)",
-      "type": 3,
-      "api": "./py/mjv011<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://mjv011.com"
-    },
-    {
       "key": "py_茄子精品v3<18+>",
-      "name": "[PY] 茄子精品v3<18+> (361ms)",
+      "name": "[PY] 茄子精品v3<18+> (155ms)",
       "type": 3,
       "api": "./py/茄子精品v3<18+>.py",
       "searchable": 1,
@@ -172,28 +72,48 @@
       "ext": "https://xtu.qzjp6.ink"
     },
     {
-      "key": "py_柚子短劇v5<18+>",
-      "name": "[PY] 柚子短劇v5<18+> (427ms)",
+      "key": "py_AV大平台<18+>",
+      "name": "[PY] AV大平台<18+> (161ms)",
       "type": 3,
-      "api": "./py/柚子短劇v5<18+>.py",
+      "api": "./py/AV大平台<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://youzidj.com"
+      "ext": "https://porndav.com"
     },
     {
-      "key": "py_Xhm<18+>",
-      "name": "[PY] Xhm<18+> (462ms)",
+      "key": "py_星梦Asmr<18+>",
+      "name": "[PY] 星梦Asmr<18+> (166ms)",
       "type": 3,
-      "api": "./py/Xhm<18+>.py",
+      "api": "./py/星梦Asmr<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://xhamster.com"
+      "ext": "https://www.asmrzy.top"
+    },
+    {
+      "key": "py_韩国色情电影<18+>",
+      "name": "[PY] 韩国色情电影<18+> (173ms)",
+      "type": 3,
+      "api": "./py/韩国色情电影<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://koreanpornmovie.com"
+    },
+    {
+      "key": "py_撸一天<18+>",
+      "name": "[PY] 撸一天<18+> (184ms)",
+      "type": 3,
+      "api": "./py/撸一天<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://luyitian.com"
     },
     {
       "key": "py_4KAV",
-      "name": "[PY] 4KAV (552ms)",
+      "name": "[PY] 4KAV (224ms)",
       "type": 3,
       "api": "./py/4KAV.py",
       "searchable": 1,
@@ -202,58 +122,78 @@
       "ext": "https://4k-av.com"
     },
     {
-      "key": "py_TOPTV<18+>",
-      "name": "[PY] TOPTV<18+> (579ms)",
+      "key": "py_stripchat<18+>",
+      "name": "[PY] stripchat<18+> (225ms)",
       "type": 3,
-      "api": "./py/TOPTV<18+>.py",
+      "api": "./py/stripchat<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://toptv15.cyou"
+      "ext": "https://zh.stripchat.com"
     },
     {
-      "key": "py_韩三伦理<18+>",
-      "name": "[PY] 韩三伦理<18+> (651ms)",
+      "key": "py_Hanime_v1<18+>",
+      "name": "[PY] Hanime_v1<18+> (230ms)",
       "type": 3,
-      "api": "./py/韩三伦理<18+>.py",
+      "api": "./py/Hanime_v1<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://xn---lunlizhancom-9x6wp54cjk3f481e0ksb.www-lunlizhan.com"
+      "ext": "https://hanime1.me"
     },
     {
-      "key": "py_Xvd<18+>",
-      "name": "[PY] Xvd<18+> (885ms)",
+      "key": "py_黃果短劇<18+>",
+      "name": "[PY] 黃果短劇<18+> (270ms)",
       "type": 3,
-      "api": "./py/Xvd<18+>.py",
+      "api": "./py/黃果短劇<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.xvideos.com"
+      "ext": "https://huangguodrama.ai"
     },
     {
-      "key": "py_苹果视频<18+>",
-      "name": "[PY] 苹果视频<18+> (891ms)",
+      "key": "py_mjv011<18+>",
+      "name": "[PY] mjv011<18+> (282ms)",
       "type": 3,
-      "api": "./py/苹果视频<18+>.py",
+      "api": "./py/mjv011<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://618413.xyz"
+      "ext": "https://mjv011.com"
     },
     {
-      "key": "py_618<18+>",
-      "name": "[PY] 618<18+> (935ms)",
+      "key": "py_七七影視",
+      "name": "[PY] 七七影視 (318ms)",
       "type": 3,
-      "api": "./py/618<18+>.py",
+      "api": "./py/七七影視.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://618041.xyz"
+      "ext": "https://www.7749tv.cc"
+    },
+    {
+      "key": "py_亚色影库<18+>",
+      "name": "[PY] 亚色影库<18+> (383ms)",
+      "type": 3,
+      "api": "./py/亚色影库<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.yasetube.com"
+    },
+    {
+      "key": "py_柚子短劇v5<18+>",
+      "name": "[PY] 柚子短劇v5<18+> (407ms)",
+      "type": 3,
+      "api": "./py/柚子短劇v5<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://youzidj.com"
     },
     {
       "key": "py_猫咪TV<18+>",
-      "name": "[PY] 猫咪TV<18+> (1021ms)",
+      "name": "[PY] 猫咪TV<18+> (520ms)",
       "type": 3,
       "api": "./py/猫咪TV<18+>.py",
       "searchable": 1,
@@ -262,18 +202,8 @@
       "ext": "https://maomi66.cc"
     },
     {
-      "key": "py_神秘电影<18+>",
-      "name": "[PY] 神秘电影<18+> (1119ms)",
-      "type": 3,
-      "api": "./py/神秘电影<18+>.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://h4ivs.sm431.vip"
-    },
-    {
       "key": "py_香肠派对<18+>",
-      "name": "[PY] 香肠派对<18+> (1411ms)",
+      "name": "[PY] 香肠派对<18+> (544ms)",
       "type": 3,
       "api": "./py/香肠派对<18+>.py",
       "searchable": 1,
@@ -282,18 +212,78 @@
       "ext": "https://xiang512.xiang.party/xcpd"
     },
     {
-      "key": "py_黄豆短剧<18+>",
-      "name": "[PY] 黄豆短剧<18+> (1532ms)",
+      "key": "py_韩三伦理<18+>",
+      "name": "[PY] 韩三伦理<18+> (575ms)",
       "type": 3,
-      "api": "./py/黄豆短剧<18+>.py",
+      "api": "./py/韩三伦理<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://vjs.zencdn.net/v/oceans.mp4"
+      "ext": "https://xn---lunlizhancom-9x6wp54cjk3f481e0ksb.www-lunlizhan.com"
+    },
+    {
+      "key": "py_618<18+>",
+      "name": "[PY] 618<18+> (723ms)",
+      "type": 3,
+      "api": "./py/618<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://618041.xyz"
+    },
+    {
+      "key": "py_苹果视频<18+>",
+      "name": "[PY] 苹果视频<18+> (741ms)",
+      "type": 3,
+      "api": "./py/苹果视频<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://618413.xyz"
+    },
+    {
+      "key": "py_神秘电影<18+>",
+      "name": "[PY] 神秘电影<18+> (741ms)",
+      "type": 3,
+      "api": "./py/神秘电影<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://h4ivs.sm431.vip"
+    },
+    {
+      "key": "py_Xvd<18+>",
+      "name": "[PY] Xvd<18+> (974ms)",
+      "type": 3,
+      "api": "./py/Xvd<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.xvideos.com"
+    },
+    {
+      "key": "py_TOPTV<18+>",
+      "name": "[PY] TOPTV<18+> (1039ms)",
+      "type": 3,
+      "api": "./py/TOPTV<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://toptv15.cyou"
+    },
+    {
+      "key": "py_Xhm<18+>",
+      "name": "[PY] Xhm<18+> (1086ms)",
+      "type": 3,
+      "api": "./py/Xhm<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://xhamster.com"
     },
     {
       "key": "py_熊猫视频<18+>",
-      "name": "[PY] 熊猫视频<18+> (2162ms)",
+      "name": "[PY] 熊猫视频<18+> (2244ms)",
       "type": 3,
       "api": "./py/熊猫视频<18+>.py",
       "searchable": 1,
@@ -303,13 +293,23 @@
     },
     {
       "key": "py_Pornhub<18+>",
-      "name": "[PY] Pornhub<18+> (2483ms)",
+      "name": "[PY] Pornhub<18+> (2295ms)",
       "type": 3,
       "api": "./py/Pornhub<18+>.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "ext": "https://cn.pornhub.com"
+    },
+    {
+      "key": "py_黄豆短剧<18+>",
+      "name": "[PY] 黄豆短剧<18+> (3126ms)",
+      "type": 3,
+      "api": "./py/黄豆短剧<18+>.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://vjs.zencdn.net/v/oceans.mp4"
     }
   ]
 }
