@@ -101,16 +101,14 @@
   "sites": [
     {
       "key": "百度云资源",
-      "name": "百度云 | PY",
+      "name": "百度云 | 采集",
       "type": 3,
       "api": "https://api.apibdzy.com/api.php/provide/vod",
+      "playUrl": "https://jx.jxbdzyw.com/m3u8/?url=",
+      "ext": "proxy",
       "searchable": 1,
       "quickSearch": 1,
-      "changeable": 1,
-      "ext": {
-        "url": "https://api.apibdzy.com/api.php/provide/vod",
-        "playUrl": "https://jx.jxbdzyw.com/m3u8/?url="
-      }
+      "changeable": 1
     },
     {
       "key": "极速资源",
