@@ -527,7 +527,7 @@ def deduplicate_sites(items: list[dict]) -> list[dict]:
 
 
 def generate_tvbox_json(items: list, output_filepath: Path, spider_type: str = "py"):
-    spider_jar = "./custom_spider.jar;md5;auto" if spider_type == "py" else "./drpy.min.js;md5;auto"
+  spider_jar = "./jar/xs.jar"
 
     sites = []
     for item in items:
