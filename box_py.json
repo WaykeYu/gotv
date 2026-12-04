@@ -22,16 +22,6 @@
       "ext": "https://323433ssdfd.top"
     },
     {
-      "key": "py_百度云",
-      "name": "[PY] 百度云 (96ms)",
-      "type": 3,
-      "api": "./py/百度云.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://api.apibdzy.com/api.php/provide/vod"
-    },
-    {
       "key": "py_韩小圈",
       "name": "[PY] 韩小圈 (100ms)",
       "type": 3,
