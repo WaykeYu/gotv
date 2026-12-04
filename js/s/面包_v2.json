@@ -2,12 +2,13 @@
   "规则名": "aiwule_v2",
   "规则作者": "Gemini",
   "主页url": "https://v.aiwule.com",
-  "请求头": "User-Agent$MOBILE_UA",
+  "请求头": "User-Agent$PC_UA",
   "编码": "UTF-8",
   "分类url": "https://v.aiwule.com/vodshow/{cateId}--------{catePg}---.html",
   "分类": "电影$20#电视剧$21#动漫$23#综艺$22#短剧$47",
 
-  "数组": "class=\"vod-item&&</div>",
+  "二次截取": "class=\"vod-list\"&&</ul>",
+  "数组": "class=\"col-xs-4 col-md-3 col-lg-2\"&&</li>",
   "图片": "data-original=\"&&\"",
   "标题": "title=\"&&\"",
   "链接": "href=\"&&\"",
@@ -15,7 +16,8 @@
 
   "搜索模式": "1",
   "搜索url": "https://v.aiwule.com/vodsearch/{wd}----------{catePg}---.html",
-  "搜索数组": "class=\"vod-item&&</div>",
+  "搜索二次截取": "class=\"vod-list\"&&</ul>",
+  "搜索数组": "class=\"col-xs-4 col-md-3 col-lg-2\"&&</li>",
   "搜索图片": "data-original=\"&&\"",
   "搜索标题": "title=\"&&\"",
   "搜索副标题": "class=\"remark\">&&</span>",
@@ -32,5 +34,5 @@
   "简介": "简介：&&",
 
   "嗅探": "1",
-  "播放请求头": "User-Agent$MOBILE_UA"
+  "播放请求头": "User-Agent$PC_UA"
 }
