@@ -26,7 +26,7 @@ jobs:
           ref: main
           path: upstream_tvbox
 
-      - name: Sync lib and jar folders
+      - name: Sync lib, jar and root files
         run: |
           # 覆蓋 lib 目錄
           if [ -d "upstream_tvbox/lib" ]; then
@@ -42,6 +42,14 @@ jobs:
             echo "Successfully updated jar/"
           fi
 
+          # 覆蓋 _worker.js、pg.jar、pg.jar.md5
+          for file in _worker.js pg.jar pg.jar.md5; do
+            if [ -f "upstream_tvbox/$file" ]; then
+              cp -f "upstream_tvbox/$file" .
+              echo "Successfully updated $file"
+            fi
+          done
+
           # 清理來源臨時目錄，避免被加入 commit
           rm -rf upstream_tvbox
 
@@ -52,8 +60,8 @@ jobs:
 
           # 檢查是否有檔案變更
           if git status --porcelain | grep -q .; then
-            git add lib jar
-            git commit -m "chore: sync lib and jar from cluntop/tvbox [skip ci]"
+            git add lib jar _worker.js pg.jar pg.jar.md5
+            git commit -m "chore: sync lib, jar, _worker.js and pg.jar from cluntop/tvbox [skip ci]"
             git push origin main
             echo "Changes pushed successfully."
           else
