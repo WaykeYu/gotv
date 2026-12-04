@@ -529,19 +529,29 @@ def deduplicate_sites(items: list[dict]) -> list[dict]:
 def generate_tvbox_json(items: list, output_filepath: Path, spider_type: str = "py"):
     spider_jar = "./custom_spider.jar;md5;auto" if spider_type == "py" else "./drpy.min.js;md5;auto"
 
-    sites = [
-        {
-            "key": f"{item['ext']}_{item['name']}",
-            "name": f"[{item['ext'].upper()}] {item['name']} ({item['latency_ms']}ms)",
-            "type": 3,
-            "api": f"./{item['file']}",
-            "searchable": 1,
-            "quickSearch": 1,
-            "filterable": 1,
-            "ext": item["target_url"]
-        }
-        for item in items
-    ]
+    sites = []
+    for item in items:
+        if item.get("ext") == "json":
+            # 僅針對 .json 規則檔，套用 csp_XBPQ 格式
+            sites.append({
+                "key": item["name"],
+                "name": item["name"],
+                "type": 3,
+                "api": "csp_XBPQ",
+                "ext": f"./{item['file']}"
+            })
+        else:
+            # 附檔名為 .js 或 .py 完全維持原本設定不改
+            sites.append({
+                "key": f"{item['ext']}_{item['name']}",
+                "name": f"[{item['ext'].upper()}] {item['name']} ({item['latency_ms']}ms)",
+                "type": 3,
+                "api": f"./{item['file']}",
+                "searchable": 1,
+                "quickSearch": 1,
+                "filterable": 1,
+                "ext": item["target_url"]
+            })
 
     config_data = {
         "spider": spider_jar,
@@ -549,7 +559,6 @@ def generate_tvbox_json(items: list, output_filepath: Path, spider_type: str = "
     }
 
     output_filepath.write_text(json.dumps(config_data, ensure_ascii=False, indent=2), encoding="utf-8")
-
 
 def generate_collect_json(items: list, output_filepath: Path):
     """參考 box1.json 結構匯出采集站配置（box_ct.json / fun_ct.json）"""
