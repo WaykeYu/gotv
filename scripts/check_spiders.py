@@ -527,12 +527,11 @@ def deduplicate_sites(items: list[dict]) -> list[dict]:
 
 
 def generate_tvbox_json(items: list, output_filepath: Path, spider_type: str = "py"):
-  spider_jar = "./jar/xs.jar"
+    spider_jar = "./jar/xs.jar"
 
     sites = []
     for item in items:
         if item.get("ext") == "json":
-            # 僅針對 .json 規則檔，套用 csp_XBPQ 格式
             sites.append({
                 "key": item["name"],
                 "name": item["name"],
@@ -541,7 +540,6 @@ def generate_tvbox_json(items: list, output_filepath: Path, spider_type: str = "
                 "ext": f"./{item['file']}"
             })
         else:
-            # 附檔名為 .js 或 .py 完全維持原本設定不改
             sites.append({
                 "key": f"{item['ext']}_{item['name']}",
                 "name": f"[{item['ext'].upper()}] {item['name']} ({item['latency_ms']}ms)",
