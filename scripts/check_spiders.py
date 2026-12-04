@@ -553,10 +553,30 @@ def generate_tvbox_json(items: list, output_filepath: Path, spider_type: str = "
 
     config_data = {
         "spider": spider_jar,
-        "sites": sites
+        "sites": sites,
+        "parses": [
+            {
+                "name": "WebView嗅探",
+                "type": 0,
+                "url": "",
+                "ext": {
+                    "header": {
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                    }
+                }
+            },
+            {
+                "name": "Json併發",
+                "type": 2,
+                "url": "Parallel"
+            }
+        ],
+        "flags": COLLECT_BASE_TEMPLATE["flags"],
+        "rules": COLLECT_BASE_TEMPLATE["rules"]
     }
 
     output_filepath.write_text(json.dumps(config_data, ensure_ascii=False, indent=2), encoding="utf-8")
+
 
 def generate_collect_json(items: list, output_filepath: Path):
     """參考 box1.json 結構匯出采集站配置（box_ct.json / fun_ct.json）"""
