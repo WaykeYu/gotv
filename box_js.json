@@ -1,5 +1,5 @@
 {
-  "spider": "./drpy.min.js;md5;auto",
+  "spider": "https://raw.githubusercontent.com/WaykeYu/gotv/main/jar/fm.jar"
   "sites": [
     {
       "key": "js_imaple",
