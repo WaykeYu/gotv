@@ -1,14 +1,1 @@
-{
-  "js/xiaosa/json/og.json": {
-    "first_fail_date": "2026-12-04",
-    "last_fail_date": "2026-12-04"
-  },
-  "js/xiaosa/json/欧歌.json": {
-    "first_fail_date": "2026-12-04",
-    "last_fail_date": "2026-12-04"
-  },
-  "py/fqdm.py": {
-    "first_fail_date": "2026-12-04",
-    "last_fail_date": "2026-12-04"
-  }
-}
+{}
