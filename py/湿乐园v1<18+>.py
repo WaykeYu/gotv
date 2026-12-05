@@ -8,7 +8,9 @@
 #   · 列表 / 分类  —— /vod/show/id/{1|2}/page/{pg}.html
 #                     子分类筛选 /vod/show/class/{子分类}/id/{1|2}/page/{pg}.html
 #   · 搜索         —— /vod/search/page/{pg}/wd/{关键字}.html （首页为 /vod/search.html?wd=）
-#   · 详情 / 播放  —— /vod/detail/id/{id}/ （页面内嵌 var uul = '...m3u8###...m3u8'+'m3u8文件'）
+#   · 详情 / 播放  —— 请求 /vod/detail/id/{id}/ 提取基本信息后，自动请求播放页
+#                     /vod/play/id/{id}/sid/1/nid/1.html 解析 var uul 或 aembed iframe
+#                     直接输出原始 .m3u8 多线路地址（parse=0）
 # =============================================================================
 
 import base64
@@ -195,7 +197,7 @@ def _mime(data):
     return 'application/octet-stream'
 
 
-# ============================== 本地代理（图片防盗链 / M3U8） ==============================
+# ============================== 本地代理（图片防盗链） ==============================
 class _LocalProxyHandler(BaseHTTPRequestHandler):
     spider = None
 
@@ -406,7 +408,6 @@ class Spider(_BaseSpider):
         parts = re.split(r'<div\b[^>]*?class="[^"]*?\bListPicM\b[^"]*?"[^>]*>', html, flags=re.I)
         seen = set()
         for seg in parts[1:]:
-            # 只截取当前卡片内部范围，避免跨卡片误匹配
             block = seg.split('</div>', 1)[0]
 
             # 1. 提取影片数字 ID：href="/vod/detail/id/164435/"
@@ -512,8 +513,8 @@ class Spider(_BaseSpider):
         return {'list': result_list}
 
     def _detail(self, vid):
-        path = f'/vod/detail/id/{vid}/'
-        html = self._get_url(path)
+        detail_path = f'/vod/detail/id/{vid}/'
+        html = self._get_url(detail_path)
         if not html:
             return None
 
@@ -540,20 +541,38 @@ class Spider(_BaseSpider):
         if pm:
             pic = self._pic_url(pm.group(1))
 
-        # 3. 提取直出播放地址：var uul = 'https://...m3u8###https://...m3u8'+'m3u8文件';
+        # 3. 确定播放页路径（优先从详情页提取 /vod/play/... 链接，否则按苹果CMS标准拼接）
+        play_path = f'/vod/play/id/{vid}/sid/1/nid/1.html'
+        pm_link = re.search(r'href="((?:https?://[^"]*?)?/vod/play/id/\d+/[^"]+)"', html, re.I)
+        if pm_link:
+            play_path = urlsplit(pm_link.group(1)).path
+
+        # 请求播放页获取真实取流脚本
+        play_html = self._get_url(play_path, referer=self.rawSite + detail_path) or html
+
         play_urls = []
-        um = re.search(r"var\s+uul\s*=\s*['\"]([^'\"]+)['\"]", html)
+
+        # 方式 A：匹配 var uul = 'https://...m3u8###https://...m3u8'
+        um = re.search(r"var\s+uul\s*=\s*['\"]([^'\"]+)['\"]", play_html)
         if um:
             raw_uul = um.group(1).replace('\\/', '/')
-            # 去掉末尾可能拼接的 'm3u8文件' 字样
             raw_uul = re.sub(r'm3u8文件$', '', raw_uul)
             parts = [u.strip() for u in raw_uul.split('###') if u.strip().startswith('http')]
             for idx, stream_url in enumerate(parts, 1):
                 play_urls.append(f'线路{idx}${stream_url}')
 
-        # 兜底：若页面未命中 var uul，直接抓取页面内的 .m3u8 链接
+        # 方式 B：匹配 <iframe id="aembed" src="...mp4play.php?url=https://...m3u8">
         if not play_urls:
-            found = re.findall(r'["\'](https?://[^"\']+?\.m3u8[^"\']*)["\']', html, re.I)
+            im = re.search(r'mp4play\.php\?url=(https?://[^"\'&\s<>]+)', play_html, re.I)
+            if im:
+                raw_uul = unquote(im.group(1)).replace('\\/', '/')
+                parts = [u.strip() for u in raw_uul.split('###') if u.strip().startswith('http')]
+                for idx, stream_url in enumerate(parts, 1):
+                    play_urls.append(f'线路{idx}${stream_url}')
+
+        # 方式 C：兜底直接提取页面内所有 .m3u8 链接
+        if not play_urls:
+            found = re.findall(r'["\'](https?://[^"\']+?\.m3u8[^"\']*)["\']', play_html, re.I)
             seen_u = set()
             for u in found:
                 clean_u = u.replace('\\/', '/')
@@ -562,7 +581,7 @@ class Spider(_BaseSpider):
                     play_urls.append(f'线路{len(play_urls) + 1}${clean_u}')
 
         if not play_urls:
-            play_urls.append(f'网页播放${self.rawSite}{path}')
+            play_urls.append(f'网页播放${self.rawSite}{play_path}')
 
         return {
             'vod_id': str(vid),
@@ -599,15 +618,10 @@ class Spider(_BaseSpider):
         headers = {
             'User-Agent': UA,
             'Referer': self.rawSite + '/',
+            'Origin': self.rawSite,
         }
-        if '.m3u8' in url:
-            return {
-                'parse': 0,
-                'playUrl': '',
-                'url': self._m3u8_proxy_url(url),
-                'header': json.dumps(headers),
-            }
-        if '.mp4' in url:
+        # 直接将原始 m3u8/mp4 交给播放器内核播放，不经过本地代理中转
+        if '.m3u8' in url or '.mp4' in url:
             return {
                 'parse': 0,
                 'playUrl': '',
