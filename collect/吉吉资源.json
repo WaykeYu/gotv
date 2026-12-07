@@ -1,0 +1,11 @@
+  {
+    "key": "吉吉资源",
+    "name": "吉吉 | 采集",
+    "type": 1,
+    "api": "https://caiji.jjzyapi.com/api.php/provide/vod/",
+    "playUrl": "https://svip.jjzy-jx.com/?url=",
+    "searchable": 1,
+    "quickSearch": 1,
+    "filterable": 1,
+    "changeable": 1
+  }
