@@ -35,74 +35,50 @@ class Spider(Spider):
             return ""
         return res.text
 
-    def _parse_cards(self, html):
+def _parse_cards_test(self, html):
         videos = []
         if not html:
             return videos
         soup = BeautifulSoup(html, "html.parser")
-
-        # 優先抓取 DooPlay 常見卡片與搜尋結果，無則退回 .poster
-        items = soup.select(".module .content .items .item, .result-item article")
-        if not items:
-            items = soup.select(".poster")
-
         seen = set()
-        for item in items:
-            is_poster_node = item.name == "div" and "poster" in item.get("class", [])
-            poster = item if is_poster_node else item.select_one(".poster")
 
-            link = (poster.select_one("a[href]") if poster else None) or item.select_one("a[href]")
-            if not link:
+        for img in soup.select("img"):
+            title = (
+                (img.get("alt") or "").strip()
+                or (img.get("title") or "").strip()
+            )
+            if not title or len(title) < 2:
                 continue
 
-            vod_url = urljoin(self.site_url, link.get("href", "").strip())
-            if not vod_url or vod_url in seen:
+            a = img.find_parent("a")
+            if not a:
+                parent = img.parent
+                a = parent.find("a", href=True) if parent else None
+            if not a or not a.get("href"):
                 continue
 
-            img = (poster.select_one("img") if poster else None) or item.select_one("img")
-            title = ""
-            pic = ""
-            if img:
-                title = (img.get("alt") or "").strip()
-                pic = (
-                    img.get("data-lazy-src")
-                    or img.get("data-src")
-                    or img.get("data-original")
-                    or img.get("src")
-                    or ""
-                ).strip()
-                if pic:
-                    pic = urljoin(self.site_url, pic)
+            vod_url = urljoin(self.site_url, a.get("href").strip())
+            if vod_url in seen or vod_url.rstrip("/") == self.home_url.rstrip("/"):
+                continue
 
-            if not title:
-                title_el = item.select_one(".data h3 a, .data h3, .title a, h3 a, h2 a")
-                if title_el:
-                    title = title_el.get_text(" ", strip=True)
+            pic = (
+                img.get("data-lazy-src")
+                or img.get("data-src")
+                or img.get("data-original")
+                or img.get("src")
+                or ""
+            ).strip()
+            if pic:
+                pic = urljoin(self.site_url, pic)
 
-            quality_el = (poster.select_one(".mepo .quality, .quality") if poster else None) or item.select_one(".quality")
-            rating_el = (poster.select_one(".rating") if poster else None) or item.select_one(".rating")
-
-            quality = quality_el.get_text(" ", strip=True) if quality_el else ""
-            rating = rating_el.get_text(" ", strip=True) if rating_el else ""
-
-            remarks_parts = []
-            if quality:
-                remarks_parts.append(quality)
-            if rating:
-                remarks_parts.append(rating if rating.startswith("★") else f"★{rating}")
-            remarks = " / ".join(remarks_parts)
-
-            if title and vod_url:
-                seen.add(vod_url)
-                videos.append({
-                    "vod_id": vod_url,
-                    "vod_name": title,
-                    "vod_pic": pic,
-                    "vod_remarks": remarks,
-                })
-
+            seen.add(vod_url)
+            videos.append({
+                "vod_id": vod_url,
+                "vod_name": title,
+                "vod_pic": pic,
+                "vod_remarks": "",
+            })
         return videos
-
     def homeContent(self, filter):
         html = self._fetch_html(self.home_url)
         soup = BeautifulSoup(html, "html.parser") if html else None
@@ -133,8 +109,16 @@ class Spider(Spider):
         return {"class": classes, "filters": {}}
 
     def homeVideoContent(self):
-        html = self._fetch_html(self.home_url)
-        return {"list": self._parse_cards(html)[:24]}
+            html = self._fetch_html(self.home_url)
+            self._debug_dump(html)
+            return {"list": self._parse_cards(html)[:24]}
+        
+    def _debug_dump(self, html, filename="/sdcard/mvffm_debug.html"):
+            try:
+                with open(filename, "w", encoding="utf-8") as f:
+                    f.write(html or "")
+            except Exception:
+                pass
 
     def categoryContent(self, tid, pg, filter, extend):
         page = int(pg) if str(pg).isdigit() else 1
