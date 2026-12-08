@@ -32,25 +32,15 @@ class Spider(Spider):
                     self.headers["Referer"] = f"{self.site_url}/"
                     self.headers["Origin"] = self.site_url
 
-    def _normalize_url(self, raw_url, base_url=None):
-        u = (raw_url or "").strip()
-        if not u:
-            return ""
-        if u.startswith("//"):
-            return f"https:{u}"
-        ref = base_url or self.site_url
-        return urljoin(ref, u)
-
     def _fetch_html(self, url, referer=None):
         try:
-            target = self._normalize_url(url)
             hdrs = dict(self.headers)
             if referer:
                 hdrs["Referer"] = referer
                 parsed_ref = urlparse(referer)
                 if parsed_ref.scheme and parsed_ref.netloc:
                     hdrs["Origin"] = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
-            res = self.fetch(target, headers=hdrs)
+            res = self.fetch(url, headers=hdrs)
             if not res or not getattr(res, "text", None):
                 return ""
             return res.text
@@ -76,6 +66,7 @@ class Spider(Spider):
             return ""
         cleaned = text.replace("\\/", "/")
 
+        # 1. 優先匹配 .m3u8（含 kuktxu.com 等直連 HLS）
         m3u8_match = re.search(
             r"""https?://[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*""",
             cleaned,
@@ -84,6 +75,7 @@ class Spider(Spider):
         if m3u8_match:
             return m3u8_match.group(0)
 
+        # 2. 其次匹配 .mp4
         mp4_match = re.search(
             r"""https?://[^\s"'<>\\]+\.mp4[^\s"'<>\\]*""",
             cleaned,
@@ -92,6 +84,7 @@ class Spider(Spider):
         if mp4_match:
             return mp4_match.group(0)
 
+        # 3. 若出現 /hls/.../plist0.ts 等切片路徑，嘗試推導同目錄 .m3u8
         ts_match = re.search(
             r"""https?://[^\s"'<>\\]+/hls/[^\s"'<>\\]+/[^/"'<>\\]+\.ts(?:\?[^\s"'<>\\]*)?""",
             cleaned,
@@ -130,7 +123,7 @@ class Spider(Spider):
             if not link:
                 continue
 
-            vod_url = self._normalize_url(link.get("href", "").strip(), ref_base)
+            vod_url = urljoin(ref_base, link.get("href", "").strip())
             if not vod_url or vod_url in seen:
                 continue
 
@@ -147,7 +140,7 @@ class Spider(Spider):
                     or ""
                 ).strip()
                 if pic:
-                    pic = self._normalize_url(pic, ref_base)
+                    pic = urljoin(ref_base, pic)
 
             if not title:
                 title_el = item.select_one(".data h3 a, .data h3, .title a, h3 a, h2 a")
@@ -267,7 +260,7 @@ class Spider(Spider):
                 return
             if clean_name in skip_names:
                 return
-            full_url = self._normalize_url(clean_href, self.site_url)
+            full_url = urljoin(self.site_url, clean_href)
             if full_url not in seen_ids and clean_name not in seen_names:
                 seen_ids.add(full_url)
                 seen_names.add(clean_name)
@@ -327,7 +320,7 @@ class Spider(Spider):
         page = int(pg) if str(pg).isdigit() else 1
         ext_map = extend if isinstance(extend, dict) else {}
 
-        parsed = urlparse(self._normalize_url(tid))
+        parsed = urlparse(tid)
         qs_dict = {}
         for k, v_list in parse_qs(parsed.query, keep_blank_values=True).items():
             qs_dict[k] = v_list[0] if v_list else ""
@@ -368,7 +361,7 @@ class Spider(Spider):
         }
 
     def detailContent(self, array):
-        vod_url = self._normalize_url(array[0] if array else "")
+        vod_url = (array[0] if array else "").strip()
         if not vod_url:
             return {"list": []}
 
@@ -400,7 +393,7 @@ class Spider(Spider):
                     or ""
                 ).strip()
                 if pic:
-                    pic = self._normalize_url(pic, vod_url)
+                    pic = urljoin(vod_url, pic)
 
             desc_el = soup.select_one("#info .wp-content p, .wp-content p, meta[name='description']")
             if desc_el:
@@ -416,7 +409,6 @@ class Spider(Spider):
             if country_el:
                 area = country_el.get_text(" ", strip=True)
 
-            # 1. 優先擷取影集集數清單（#seasons）
             episodes = soup.select("#seasons .se-c .se-a ul.episodios li")
             if episodes:
                 ep_items = []
@@ -424,31 +416,18 @@ class Spider(Spider):
                     ep_a = li.select_one(".episodiotitle a[href]") or li.select_one("a[href]")
                     if not ep_a:
                         continue
-                    ep_href = self._normalize_url(ep_a.get("href", "").strip(), vod_url)
+                    ep_href = urljoin(vod_url, ep_a.get("href", "").strip())
                     ep_name = ep_a.get_text(" ", strip=True) or f"第{idx}集"
                     ep_items.append(f"{ep_name}${ep_href}")
                 if ep_items:
                     play_from_list.append("預設線路")
                     play_url_list.append("#".join(ep_items))
 
-            # 2. 檢查外部播放源（如 mixdrop）或內嵌 iframe / 播放器選項
             if not play_url_list:
-                mixdrop_links = []
-                for a in soup.select("a[href]"):
-                    raw_href = (a.get("href") or "").strip()
-                    if "mixdrop" in raw_href.lower():
-                        norm_href = self._normalize_url(raw_href, vod_url)
-                        label = a.get_text(" ", strip=True) or "MixDrop"
-                        mixdrop_links.append(f"{label}${norm_href}")
-
                 player_options = soup.select(".dooplay_player .options ul li[data-post], .dooplay_player .options ul li")
                 iframe = soup.select_one(".responsiveWrapper iframe[src], .dooplay_player iframe[src], iframe[src]")
-
-                if mixdrop_links:
-                    play_from_list.append("MixDrop")
-                    play_url_list.append("#".join(mixdrop_links))
-                elif iframe and iframe.get("src"):
-                    src_url = self._normalize_url(iframe.get("src").strip(), vod_url)
+                if iframe and iframe.get("src"):
+                    src_url = urljoin(vod_url, iframe.get("src").strip())
                     play_from_list.append("預設線路")
                     play_url_list.append(f"正片${src_url}")
                 elif player_options:
@@ -494,32 +473,22 @@ class Spider(Spider):
         }
 
     def playerContent(self, flag, id, vipFlags):
-        target_url = self._normalize_url(id)
+        target_url = (id or "").strip()
         if not target_url:
             return {
                 "parse": 0,
                 "url": "",
             }
 
-        parsed = urlparse(target_url)
-        referer = f"{parsed.scheme}://{parsed.netloc}/" if parsed.scheme and parsed.netloc else "https://www.mvffm.net/"
         headers = {
             "User-Agent": self.headers["User-Agent"],
-            "Referer": referer,
+            "Referer": "https://www.mvffm.net/",
+            "Origin": "https://www.mvffm.net",
         }
 
         if re.search(r"\.(m3u8|mp4)(\?|$)", target_url, re.I):
             return {
                 "parse": 0,
-                "url": target_url,
-                "header": headers,
-            }
-
-        # MixDrop 連結（如 //mixdrop.ag/f/jdk3n7k6sv7kd6?download）交由嗅探/解析處理
-        if "mixdrop" in target_url.lower():
-            return {
-                "parse": 1,
-                "jx": "1",
                 "url": target_url,
                 "header": headers,
             }
