@@ -78,23 +78,22 @@ class Spider(Spider):
                 if title_el:
                     title = title_el.get_text(" ", strip=True)
 
+            # 支援劇集 <div class="update">共七季</div> 與電影 <span class="quality">HD</span>
+            update_el = (poster.select_one(".update") if poster else None) or item.select_one(".update")
             quality_el = (poster.select_one(".mepo .quality, .quality") if poster else None) or item.select_one(".quality")
             rating_el = (poster.select_one(".rating") if poster else None) or item.select_one(".rating")
-            year_el = item.select_one(".data span, .year, .date")
 
-            quality = quality_el.get_text(" ", strip=True) if quality_el else ""
-            rating = rating_el.get_text(" ", strip=True) if rating_el else ""
-            year_txt = year_el.get_text(" ", strip=True) if year_el else ""
-            m_year = re.search(r"(19|20)\d{2}", year_txt)
-            year_str = m_year.group(0) if m_year else ""
+            update_txt = update_el.get_text(" ", strip=True) if update_el else ""
+            quality_txt = quality_el.get_text(" ", strip=True) if quality_el else ""
+            rating_txt = rating_el.get_text(" ", strip=True) if rating_el else ""
 
             remarks_parts = []
-            if year_str:
-                remarks_parts.append(year_str)
-            if quality:
-                remarks_parts.append(quality)
-            if rating:
-                remarks_parts.append(rating if rating.startswith("★") else f"★{rating}")
+            if update_txt:
+                remarks_parts.append(update_txt)
+            elif quality_txt:
+                remarks_parts.append(quality_txt)
+            if rating_txt:
+                remarks_parts.append(rating_txt if rating_txt.startswith("★") else f"★{rating_txt}")
             remarks = " / ".join(remarks_parts)
 
             if title and vod_url:
@@ -108,58 +107,10 @@ class Spider(Spider):
 
         return videos
 
-    def _build_filters(self):
-        year_values = [{"n": "全部", "v": ""}] + [
-            {"n": str(y), "v": str(y)} for y in range(2026, 2009, -1)
-        ]
-        area_values = [
-            {"n": "全部", "v": ""},
-            {"n": "美國", "v": "美國"},
-            {"n": "台灣", "v": "台灣"},
-            {"n": "香港", "v": "香港"},
-            {"n": "中國大陸", "v": "中國大陸"},
-            {"n": "日本", "v": "日本"},
-            {"n": "韓國", "v": "韓國"},
-            {"n": "英國", "v": "英國"},
-            {"n": "法國", "v": "法國"},
-            {"n": "泰國", "v": "泰國"},
-            {"n": "印度", "v": "印度"},
-            {"n": "其他", "v": "其他"},
-        ]
-        genre_values = [
-            {"n": "全部", "v": ""},
-            {"n": "動作片", "v": "動作片"},
-            {"n": "冒險片", "v": "冒險片"},
-            {"n": "喜劇片", "v": "喜劇片"},
-            {"n": "愛情片", "v": "愛情片"},
-            {"n": "恐怖片", "v": "恐怖片"},
-            {"n": "驚悚片", "v": "驚悚片"},
-            {"n": "科幻片", "v": "科幻片"},
-            {"n": "動畫片", "v": "動畫片"},
-            {"n": "劇情片", "v": "劇情片"},
-            {"n": "犯罪片", "v": "犯罪片"},
-            {"n": "奇幻片", "v": "奇幻片"},
-            {"n": "懸疑片", "v": "懸疑片"},
-            {"n": "戰爭片", "v": "戰爭片"},
-            {"n": "紀錄片", "v": "紀錄片"},
-        ]
-        sort_values = [
-            {"n": "預設", "v": ""},
-            {"n": "最新更新", "v": "date"},
-            {"n": "最多觀看", "v": "views"},
-            {"n": "最高評分", "v": "rating"},
-        ]
-        return [
-            {"key": "area", "name": "地區", "value": area_values},
-            {"key": "year", "name": "年份", "value": year_values},
-            {"key": "genre", "name": "類型", "value": genre_values},
-            {"key": "sort", "name": "排序", "value": sort_values},
-        ]
-
-    def homeContent(self, filter):
-        html = self._fetch_html(self.home_url)
-        soup = BeautifulSoup(html, "html.parser") if html else None
-
+    def _extract_nav_and_filters(self, soup):
+        """
+        從頂部主選單與子選單擷取完整分類與真實篩選連結（地區、年份、類型、系列、排行）
+        """
         classes = []
         seen_ids = set()
         seen_names = set()
@@ -167,8 +118,7 @@ class Spider(Spider):
         skip_names = {
             "首頁", "首页", "Home", "登入", "登录", "註冊", "注册",
             "留言", "DMCA", "網站介紹", "网站介绍", "About Us", "About",
-            "許願表", "许愿表", "官方入口", "熱門電影", "本月熱門", "排行",
-            "地區", "年份", "類型", "系列", "最新更新"
+            "許願表", "许愿表", "官方入口", "地區", "年份", "類型", "系列", "排行"
         }
 
         def add_class(name, href):
@@ -190,43 +140,113 @@ class Spider(Spider):
                 seen_names.add(clean_name)
                 classes.append({"type_name": clean_name, "type_id": full_href})
 
-        if soup:
-            # 抓取主導覽、次導覽、頻道/分類連結
-            selectors = [
-                "header nav a",
-                ".head-main-nav a",
-                ".nav_items_module a",
-                ".sub-menu a",
-                "nav a",
-                ".genres a",
-                ".sgeneros a",
-                ".cat-item a",
-                ".menu-item a",
-            ]
-            for sel in selectors:
-                for a in soup.select(sel):
-                    add_class(a.get_text(" ", strip=True), a.get("href"))
-
-        # 若自動抓取項目較少，補齊常見頻道
-        fallback_classes = [
+        # 1. 無條件先加入固定主頻道，確保頂部頻道完整不遺漏
+        primary_channels = [
             ("電影", f"{self.site_url}/movies/"),
             ("連續劇", f"{self.site_url}/tvshows/"),
-            ("電視劇", f"{self.site_url}/tvshows/"),
-            ("動漫", f"{self.site_url}/anime/"),
+            ("動漫", f"{self.site_url}/genre/anime/"),
             ("韓劇TV", f"{self.site_url}/genre/korean-drama/"),
+            ("熱門電影", f"{self.site_url}/trending/"),
             ("Netflix電影", f"{self.site_url}/genre/netflix/"),
             ("Netflix影集", f"{self.site_url}/genre/netflix-series/"),
             ("系列電影", f"{self.site_url}/collections/"),
             ("成人", f"{self.site_url}/genre/adult/"),
         ]
-        if len(classes) < 6:
-            for name, url in fallback_classes:
-                add_class(name, url)
+        for name, url in primary_channels:
+            add_class(name, url)
 
-        filters_dict = {}
-        common_filter_list = self._build_filters()
-        for c in classes:
-            filters_dict[c["type_id"]] = common_filter_list
+        # 2. 從網頁導覽與模組標題補抓其餘有效分類，並同時按父選單歸類為篩選項
+        filter_groups = {
+            "類型": [{"n": "全部", "v": ""}],
+            "地區": [{"n": "全部", "v": ""}],
+            "年份": [{"n": "全部", "v": ""}],
+            "系列": [{"n": "全部", "v": ""}],
+            "排行": [{"n": "全部", "v": ""}],
+        }
+        seen_filter_vals = {k: set() for k in filter_groups}
+
+        if soup:
+            # 掃描頂部主選單中的下拉子選單（地區、年份、類型、系列、排行）
+            for li in soup.select("header nav li, .head-main-nav li, nav li"):
+                top_a = li.find("a", recursive=False)
+                top_txt = top_a.get_text(" ", strip=True) if top_a else ""
+                sub_links = li.select("ul.sub-menu a, ul li a")
+                if sub_links and any(k in top_txt for k in filter_groups):
+                    target_key = next(k for k in filter_groups if k in top_txt)
+                    for sa in sub_links:
+                        s_name = sa.get_text(" ", strip=True)
+                        s_href = (sa.get("href") or "").strip()
+                        if not s_name or not s_href or s_href == "#":
+                            continue
+                        full_s_url = urljoin(self.site_url, s_href)
+                        if full_s_url not in seen_filter_vals[target_key]:
+                            seen_filter_vals[target_key].add(full_s_url)
+                            filter_groups[target_key].append({"n": s_name, "v": full_s_url})
+
+            # 掃描頁面中所有分類與模組連結，補入頂部分類列
+            nav_selectors = [
+                "header nav a",
+                ".head-main-nav a",
+                ".nav_items_module a",
+                ".module header a",
+                ".genres a",
+                ".sgeneros a",
+                ".cat-item a",
+                ".menu-item a",
+            ]
+            for sel in nav_selectors:
+                for a in soup.select(sel):
+                    txt = a.get_text(" ", strip=True)
+                    href = (a.get("href") or "").strip()
+                    if not txt or not href:
+                        continue
+                    full_u = urljoin(self.site_url, href)
+                    # 若網址屬於年份、地區、類型，也同步收進篩選器
+                    if "/release/" in full_u and full_u not in seen_filter_vals["年份"]:
+                        seen_filter_vals["年份"].add(full_u)
+                        filter_groups["年份"].append({"n": txt, "v": full_u})
+                    elif "/country/" in full_u and full_u not in seen_filter_vals["地區"]:
+                        seen_filter_vals["地區"].add(full_u)
+                        filter_groups["地區"].append({"n": txt, "v": full_u})
+                    elif "/genre/" in full_u and full_u not in seen_filter_vals["類型"]:
+                        seen_filter_vals["類型"].add(full_u)
+                        filter_groups["類型"].append({"n": txt, "v": full_u})
+
+                    add_class(txt, href)
+
+        # 若某些篩選群組在首頁沒抓到，補上標準 DooPlay 路徑保底
+        if len(filter_groups["年份"]) == 1:
+            for y in range(2026, 2014, -1):
+                filter_groups["年份"].append({"n": str(y), "v": f"{self.site_url}/release/{y}/"})
+
+        if len(filter_groups["類型"]) == 1:
+            default_genres = [
+                ("動作片", "action"), ("冒險片", "adventure"), ("喜劇片", "comedy"),
+                ("愛情片", "romance"), ("恐怖片", "horror"), ("驚悚片", "thriller"),
+                ("科幻片", "science-fiction"), ("動畫片", "animation"), ("劇情片", "drama"),
+                ("犯罪片", "crime"), ("奇幻片", "fantasy"), ("懸疑片", "mystery"),
+            ]
+            for g_name, g_slug in default_genres:
+                filter_groups["類型"].append({"n": g_name, "v": f"{self.site_url}/genre/{g_slug}/"})
+
+        active_filters = []
+        key_map = {"類型": "genre", "地區": "area", "年份": "year", "系列": "series", "排行": "rank"}
+        for label, vals in filter_groups.items():
+            if len(vals) > 1:
+                active_filters.append({
+                    "key": key_map[label],
+                    "name": label,
+                    "value": vals,
+                })
+
+        return classes, active_filters
+
+    def homeContent(self, filter):
+        html = self._fetch_html(self.home_url)
+        soup = BeautifulSoup(html, "html.parser") if html else None
+
+        classes, active_filters = self._extract_nav_and_filters(soup)
+        filters_dict = {c["type_id"]: active_filters for c in classes} if active_filters else {}
 
         return {"class": classes, "filters": filters_dict}
 
@@ -236,33 +256,26 @@ class Spider(Spider):
 
     def categoryContent(self, tid, pg, filter, extend):
         page = int(pg) if str(pg).isdigit() else 1
-        base_tid = tid.rstrip("/")
-
-        if page == 1:
-            target_url = f"{base_tid}/"
-        else:
-            target_url = f"{base_tid}/page/{page}/"
-
-        # 處理篩選參數（若網站支援查詢參數或路徑篩選，先嘗試附加參數）
         ext_map = extend if isinstance(extend, dict) else {}
-        query_parts = []
-        for k in ("area", "year", "genre", "sort"):
-            val = (ext_map.get(k) or "").strip()
-            if val:
-                query_parts.append(f"{k}={quote(val)}")
 
-        if query_parts:
-            sep = "&" if "?" in target_url else "?"
-            filtered_url = f"{target_url}{sep}{'&'.join(query_parts)}"
-            html = self._fetch_html(filtered_url)
-            if not html:
-                html = self._fetch_html(target_url)
+        # 若使用者有選取任一篩選項目，其 v 直接就是該篩選對應的真實頁面網址
+        target_base = tid
+        for k in ("genre", "area", "year", "series", "rank"):
+            selected_url = (ext_map.get(k) or "").strip()
+            if selected_url.startswith("http"):
+                target_base = selected_url
+                break
+
+        base_clean = target_base.rstrip("/")
+        if page == 1:
+            target_url = f"{base_clean}/"
         else:
-            html = self._fetch_html(target_url)
+            target_url = f"{base_clean}/page/{page}/"
 
+        html = self._fetch_html(target_url)
         if not html and page > 1:
-            sep = "&" if "?" in tid else "?"
-            html = self._fetch_html(f"{tid}{sep}paged={page}")
+            sep = "&" if "?" in target_base else "?"
+            html = self._fetch_html(f"{target_base}{sep}paged={page}")
 
         videos = self._parse_cards(html)
         return {
