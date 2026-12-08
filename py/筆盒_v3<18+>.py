@@ -1,8 +1,16 @@
 # coding=utf-8
+import json
 import re
 from urllib.parse import urljoin, quote, urlparse, parse_qs, urlencode
 from bs4 import BeautifulSoup
 from base.spider import Spider
+
+try:
+    from Crypto.Cipher import AES
+    from Crypto.Util.Padding import unpad
+except Exception:
+    AES = None
+    unpad = None
 
 
 class Spider(Spider):
@@ -12,6 +20,7 @@ class Spider(Spider):
     def init(self, extend=""):
         self.site_url = "https://bh7668.top"
         self.home_url = "https://bh7668.top/home/"
+        self.auth_token = ""
         self.user_agent = (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -19,6 +28,7 @@ class Spider(Spider):
         )
         self.base_headers = {
             "User-Agent": self.user_agent,
+            "Accept": "application/json, text/plain, */*",
             "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
         }
         if extend:
@@ -30,7 +40,7 @@ class Spider(Spider):
                     self.site_url = parsed_base.group(1)
 
     # =========================================================================
-    # 類別、篩選條件與播放解析掛載點
+    # 類別、篩選條件、加解密、API 列表與播放解析掛載點
     # =========================================================================
     def _extra_classes(self):
         tags = ["黑丝", "户外", "白虎", "女同", "巨乳", "性虐调教"]
@@ -54,11 +64,48 @@ class Spider(Spider):
             }
         ]
 
+    def _decrypt_api_response(self, res_or_text):
+        """
+        處理 x-encrypted: AES-128-CBC:hex 回應。
+        取得前端 JS 對應的 16-byte key 與 iv 後填入下方即可還原明文 JSON 字串。
+        """
+        if isinstance(res_or_text, str):
+            text = res_or_text
+            is_encrypted = False
+        else:
+            headers = getattr(res_or_text, "headers", {}) or {}
+            enc_hdr = str(headers.get("x-encrypted") or headers.get("X-Encrypted") or "").upper()
+            text = getattr(res_or_text, "text", "") or ""
+            is_encrypted = "AES-128-CBC" in enc_hdr
+
+        if not text:
+            return ""
+        if not is_encrypted:
+            return text
+
+        # 替換為前端 JS 實際使用的 16 bytes 金鑰與 IV（例如 b"0123456789abcdef"）
+        key_bytes = b""
+        iv_bytes = b""
+        if not key_bytes or not iv_bytes or not AES or not unpad:
+            return ""
+
+        raw_hex = text.strip()
+        if raw_hex.startswith('"') and raw_hex.endswith('"'):
+            raw_hex = json.loads(raw_hex)
+        cipher = AES.new(key_bytes, AES.MODE_CBC, iv_bytes)
+        plain = unpad(cipher.decrypt(bytes.fromhex(raw_hex)), AES.block_size)
+        return plain.decode("utf-8", errors="ignore")
+
+    def _fetch_api_videos(self, source_url, page=1, extra_params=None):
+        """
+        取得列表/搜尋 API 資料並轉為片卡清單。
+        若尚未填入列表 API 端點或金鑰，回傳 None 讓上層走 HTML 流程。
+        """
+        return None
+
     def _custom_player_resolve(self, target_url, html, headers):
         """
-        解析 /vods/{vod_id} 或播放頁對應的 HLS/MP4 串流。
-        若頁面內嵌或腳本已出現 transcode_.../hls/...m3u8 或 .m3u8/.mp4，直接回傳 parse=0；
-        若需透過後端 API 取得播放資訊，可在下方呼叫 API 並從回傳 JSON/文字中抽出 m3u8。
+        解析 /vods/{vod_id} 對應的串流網址。
         """
         candidates = []
         if target_url and re.search(r"\.(m3u8|mp4)(\?|$)", target_url, re.I):
@@ -76,10 +123,6 @@ class Spider(Spider):
             stream_url = self._extract_stream_url(cleaned, target_url)
             if stream_url:
                 candidates.append(stream_url)
-
-        # 預留：若靜態 HTML 無串流，可從 target_url 取出影片 ID（例如 /vods/oRPKvB -> oRPKvB）
-        # 並向播放 API 請求後再走 _extract_stream_url 擷取。
-        # vod_match = re.search(r"/vods/([^/?#]+)", target_url or "")
 
         for u in candidates:
             if re.search(r"\.(m3u8|mp4)(\?|$)", u, re.I):
@@ -101,6 +144,8 @@ class Spider(Spider):
         parsed_ref = urlparse(ref)
         if parsed_ref.scheme and parsed_ref.netloc:
             hdrs["Origin"] = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
+        if self.auth_token:
+            hdrs["Authorization"] = self.auth_token
         return hdrs
 
     def _fetch_html(self, url, referer=None):
@@ -217,6 +262,13 @@ class Spider(Spider):
 
             pic = self._pick_img_src(img, ref_base)
 
+            tag_spans = container.select("h3 + div span, .flex.items-center.gap-1 span")
+            tags = [
+                self._clean_text(sp.get_text(" ", strip=True))
+                for sp in tag_spans
+                if self._clean_text(sp.get_text(" ", strip=True)) and self._clean_text(sp.get_text(" ", strip=True)) != "|"
+            ]
+
             upinfo_el = container.select_one(".upinfo")
             update_el = container.select_one(".update")
             quality_el = container.select_one(".mepo .quality, .quality")
@@ -228,7 +280,7 @@ class Spider(Spider):
             rating_txt = self._clean_text(rating_el.get_text(" ", strip=True)) if rating_el else ""
 
             remarks_parts = []
-            main_tag = upinfo_txt or quality_txt
+            main_tag = upinfo_txt or quality_txt or (" / ".join(tags) if tags else "")
             if main_tag:
                 remarks_parts.append(main_tag)
             if update_txt and update_txt != main_tag:
@@ -311,12 +363,25 @@ class Spider(Spider):
         return {"class": classes, "filters": filters_dict}
 
     def homeVideoContent(self):
+        api_videos = self._fetch_api_videos(self.home_url, page=1)
+        if api_videos:
+            return {"list": api_videos[:24]}
         html = self._fetch_html(self.home_url)
         return {"list": self._parse_cards(html, self.home_url)[:24]}
 
     def categoryContent(self, tid, pg, filter, extend):
         page = int(pg) if str(pg).isdigit() and int(pg) > 0 else 1
         ext_map = extend if isinstance(extend, dict) else {}
+
+        api_videos = self._fetch_api_videos(tid, page=page, extra_params=ext_map)
+        if api_videos is not None:
+            return {
+                "list": api_videos,
+                "page": page,
+                "pagecount": page + 1 if api_videos else page,
+                "limit": len(api_videos),
+                "total": 9999 if api_videos else 0,
+            }
 
         parsed = urlparse(tid)
         qs_dict = {
@@ -449,6 +514,14 @@ class Spider(Spider):
         if page > 1:
             params["page"] = str(page)
         search_url = f"{self.site_url}/search?{urlencode(params)}"
+
+        api_videos = self._fetch_api_videos(search_url, page=page, extra_params={"keyword": key})
+        if api_videos is not None:
+            return {
+                "list": api_videos,
+                "page": page,
+            }
+
         html = self._fetch_html(search_url)
         return {
             "list": self._parse_cards(html, search_url),
