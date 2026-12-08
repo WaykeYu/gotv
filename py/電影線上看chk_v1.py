@@ -16,9 +16,10 @@ class Spider(Spider):
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/131.0.0.0 Safari/537.36"
+                "Chrome/158.0.0.0 Safari/537.36"
             ),
-            "Referer": self.home_url,
+            "Referer": "https://www.mvffm.net/",
+            "Origin": "https://www.mvffm.net",
             "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
         }
         if extend:
@@ -28,16 +29,17 @@ class Spider(Spider):
                 parsed_base = re.match(r"^(https?://[^/]+)", self.home_url)
                 if parsed_base:
                     self.site_url = parsed_base.group(1)
+                    self.headers["Referer"] = f"{self.site_url}/"
+                    self.headers["Origin"] = self.site_url
 
     def _fetch_html(self, url, referer=None):
         try:
             hdrs = dict(self.headers)
             if referer:
                 hdrs["Referer"] = referer
-            else:
-                parsed = urlparse(url)
-                if parsed.scheme and parsed.netloc:
-                    hdrs["Referer"] = f"{parsed.scheme}://{parsed.netloc}/"
+                parsed_ref = urlparse(referer)
+                if parsed_ref.scheme and parsed_ref.netloc:
+                    hdrs["Origin"] = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
             res = self.fetch(url, headers=hdrs)
             if not res or not getattr(res, "text", None):
                 return ""
@@ -51,18 +53,20 @@ class Spider(Spider):
             hdrs["Referer"] = referer
             res = self.fetch(m3u8_url, headers=hdrs)
             txt = getattr(res, "text", "") or ""
-            if res and getattr(res, "status_code", 200) == 200 and ("#EXTM3U" in txt or ".ts" in txt or ".m3u8" in txt):
+            if res and getattr(res, "status_code", 200) == 200 and (
+                "#EXTM3U" in txt or ".ts" in txt or ".m3u8" in txt
+            ):
                 return True
         except Exception:
             pass
         return False
 
-    def _resolve_stream_from_text(self, text, referer):
+    def _extract_stream_url(self, text, referer):
         if not text:
             return ""
         cleaned = text.replace("\\/", "/")
 
-        # 1. 優先直接抓 .m3u8 或 .mp4
+        # 1. 優先匹配 .m3u8（含 kuktxu.com 等直連 HLS）
         m3u8_match = re.search(
             r"""https?://[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*""",
             cleaned,
@@ -71,6 +75,7 @@ class Spider(Spider):
         if m3u8_match:
             return m3u8_match.group(0)
 
+        # 2. 其次匹配 .mp4
         mp4_match = re.search(
             r"""https?://[^\s"'<>\\]+\.mp4[^\s"'<>\\]*""",
             cleaned,
@@ -79,7 +84,7 @@ class Spider(Spider):
         if mp4_match:
             return mp4_match.group(0)
 
-        # 2. 若抓到類似 .../hls/.../plist0.ts，嘗試推導同目錄下的 .m3u8
+        # 3. 若出現 /hls/.../plist0.ts 等切片路徑，嘗試推導同目錄 .m3u8
         ts_match = re.search(
             r"""https?://[^\s"'<>\\]+/hls/[^\s"'<>\\]+/[^/"'<>\\]+\.ts(?:\?[^\s"'<>\\]*)?""",
             cleaned,
@@ -88,10 +93,10 @@ class Spider(Spider):
         if ts_match:
             ts_url = ts_match.group(0)
             base_dir = ts_url.rsplit("/", 1)[0]
-            for candidate_name in ("index.m3u8", "playlist.m3u8", "master.m3u8", "out.m3u8"):
-                candidate_url = f"{base_dir}/{candidate_name}"
-                if self._check_m3u8_alive(candidate_url, referer):
-                    return candidate_url
+            for name in ("index.m3u8", "playlist.m3u8", "master.m3u8", "out.m3u8"):
+                candidate = f"{base_dir}/{name}"
+                if self._check_m3u8_alive(candidate, referer):
+                    return candidate
             return ts_url
 
         return ""
@@ -472,35 +477,31 @@ class Spider(Spider):
         if not target_url:
             return {
                 "parse": 0,
-                "playUrl": "",
                 "url": "",
-                "header": self.headers,
             }
 
-        parsed_id = urlparse(target_url)
-        headers = dict(self.headers)
-        if parsed_id.scheme and parsed_id.netloc:
-            headers["Referer"] = f"{parsed_id.scheme}://{parsed_id.netloc}/"
-        else:
-            headers["Referer"] = self.home_url
+        headers = {
+            "User-Agent": self.headers["User-Agent"],
+            "Referer": "https://www.mvffm.net/",
+            "Origin": "https://www.mvffm.net",
+        }
 
         if re.search(r"\.(m3u8|mp4)(\?|$)", target_url, re.I):
             return {
                 "parse": 0,
-                "playUrl": "",
                 "url": target_url,
                 "header": headers,
             }
 
         try:
-            html = self._fetch_html(target_url, referer=headers["Referer"])
-            resolved = self._resolve_stream_from_text(html, headers["Referer"])
-            if resolved:
-                is_direct = bool(re.search(r"\.(m3u8|mp4)(\?|$)", resolved, re.I))
+            html = self._fetch_html(target_url, referer="https://www.mvffm.net/")
+            stream_url = self._extract_stream_url(html, "https://www.mvffm.net/")
+            if stream_url:
+                is_direct = bool(re.search(r"\.(m3u8|mp4)(\?|$)", stream_url, re.I))
                 return {
                     "parse": 0 if is_direct else 1,
-                    "playUrl": "",
-                    "url": resolved,
+                    "jx": "0" if is_direct else "1",
+                    "url": stream_url,
                     "header": headers,
                 }
         except Exception:
@@ -508,7 +509,7 @@ class Spider(Spider):
 
         return {
             "parse": 1,
-            "playUrl": "",
+            "jx": "1",
             "url": target_url,
             "header": headers,
         }
