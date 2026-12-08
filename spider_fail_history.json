@@ -10,5 +10,9 @@
   "collect/玉兔資源<18+>.json": {
     "first_fail_date": "2026-12-08",
     "last_fail_date": "2026-12-08"
+  },
+  "py/威视TV.py": {
+    "first_fail_date": "2026-12-08",
+    "last_fail_date": "2026-12-08"
   }
 }
