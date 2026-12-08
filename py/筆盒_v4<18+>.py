@@ -83,7 +83,6 @@ class Spider(Spider):
         if not is_encrypted:
             return text
 
-        # 替換為前端 JS 實際使用的 16 bytes 金鑰與 IV（例如 b"0123456789abcdef"）
         key_bytes = b""
         iv_bytes = b""
         if not key_bytes or not iv_bytes or not AES or not unpad:
@@ -98,7 +97,7 @@ class Spider(Spider):
 
     def _fetch_api_videos(self, source_url, page=1, extra_params=None):
         """
-        取得列表/搜尋 API 資料並轉為片卡清單。
+        取得列表/搜尋 API 資料並轉為片卡清單（vod_pic 保持空白）。
         若尚未填入列表 API 端點或金鑰，回傳 None 讓上層走 HTML 流程。
         """
         return None
@@ -213,16 +212,6 @@ class Spider(Spider):
         no_em = re.sub(r"</?em\b[^>]*>", "", raw, flags=re.I)
         return " ".join(no_em.split()).strip()
 
-    def _pick_img_src(self, img, base_url):
-        if not img:
-            return ""
-        for attr in ("data-src", "data-lazy-src", "data-original", "src"):
-            val = (img.get(attr) or "").strip()
-            if not val or val.startswith(("data:image", "blob:")):
-                continue
-            return urljoin(base_url, val)
-        return ""
-
     def _parse_cards(self, html, base_url=None):
         videos = []
         if not html:
@@ -260,8 +249,6 @@ class Spider(Spider):
             if not title and img:
                 title = self._clean_text(img.get("alt") or "")
 
-            pic = self._pick_img_src(img, ref_base)
-
             tag_spans = container.select("h3 + div span, .flex.items-center.gap-1 span")
             tags = [
                 self._clean_text(sp.get_text(" ", strip=True))
@@ -293,7 +280,7 @@ class Spider(Spider):
                 videos.append({
                     "vod_id": vod_url,
                     "vod_name": title,
-                    "vod_pic": pic,
+                    "vod_pic": "",
                     "vod_remarks": " / ".join(remarks_parts),
                 })
 
@@ -424,7 +411,6 @@ class Spider(Spider):
         soup = BeautifulSoup(html, "html.parser") if html else None
 
         title = ""
-        pic = ""
         desc = ""
         year = ""
         area = ""
@@ -434,9 +420,6 @@ class Spider(Spider):
         if soup:
             h1 = soup.select_one(".sheader .data h1, h1")
             title = self._clean_text(str(h1)) if h1 else (self._clean_text(soup.title.string or "") if soup.title else "")
-
-            poster_img = soup.select_one(".sheader .poster img, .poster img, img")
-            pic = self._pick_img_src(poster_img, vod_url)
 
             desc_el = soup.select_one("#info .wp-content p, .wp-content p, meta[name='description']")
             if desc_el:
@@ -495,7 +478,7 @@ class Spider(Spider):
         vod = {
             "vod_id": vod_url,
             "vod_name": title or "未知片名",
-            "vod_pic": pic,
+            "vod_pic": "",
             "type_name": "",
             "vod_year": year,
             "vod_area": area,
