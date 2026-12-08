@@ -35,50 +35,73 @@ class Spider(Spider):
             return ""
         return res.text
 
-def _parse_cards_test(self, html):
+    def _parse_cards(self, html):
         videos = []
         if not html:
             return videos
         soup = BeautifulSoup(html, "html.parser")
+
+        items = soup.select(".module .content .items .item, .result-item article")
+        if not items:
+            items = soup.select(".poster")
+
         seen = set()
+        for item in items:
+            is_poster_node = item.name == "div" and "poster" in item.get("class", [])
+            poster = item if is_poster_node else item.select_one(".poster")
 
-        for img in soup.select("img"):
-            title = (
-                (img.get("alt") or "").strip()
-                or (img.get("title") or "").strip()
-            )
-            if not title or len(title) < 2:
+            link = (poster.select_one("a[href]") if poster else None) or item.select_one("a[href]")
+            if not link:
                 continue
 
-            a = img.find_parent("a")
-            if not a:
-                parent = img.parent
-                a = parent.find("a", href=True) if parent else None
-            if not a or not a.get("href"):
+            vod_url = urljoin(self.site_url, link.get("href", "").strip())
+            if not vod_url or vod_url in seen:
                 continue
 
-            vod_url = urljoin(self.site_url, a.get("href").strip())
-            if vod_url in seen or vod_url.rstrip("/") == self.home_url.rstrip("/"):
-                continue
+            img = (poster.select_one("img") if poster else None) or item.select_one("img")
+            title = ""
+            pic = ""
+            if img:
+                title = (img.get("alt") or "").strip()
+                pic = (
+                    img.get("data-lazy-src")
+                    or img.get("data-src")
+                    or img.get("data-original")
+                    or img.get("src")
+                    or ""
+                ).strip()
+                if pic:
+                    pic = urljoin(self.site_url, pic)
 
-            pic = (
-                img.get("data-lazy-src")
-                or img.get("data-src")
-                or img.get("data-original")
-                or img.get("src")
-                or ""
-            ).strip()
-            if pic:
-                pic = urljoin(self.site_url, pic)
+            if not title:
+                title_el = item.select_one(".data h3 a, .data h3, .title a, h3 a, h2 a")
+                if title_el:
+                    title = title_el.get_text(" ", strip=True)
 
-            seen.add(vod_url)
-            videos.append({
-                "vod_id": vod_url,
-                "vod_name": title,
-                "vod_pic": pic,
-                "vod_remarks": "",
-            })
+            quality_el = (poster.select_one(".mepo .quality, .quality") if poster else None) or item.select_one(".quality")
+            rating_el = (poster.select_one(".rating") if poster else None) or item.select_one(".rating")
+
+            quality = quality_el.get_text(" ", strip=True) if quality_el else ""
+            rating = rating_el.get_text(" ", strip=True) if rating_el else ""
+
+            remarks_parts = []
+            if quality:
+                remarks_parts.append(quality)
+            if rating:
+                remarks_parts.append(rating if rating.startswith("★") else f"★{rating}")
+            remarks = " / ".join(remarks_parts)
+
+            if title and vod_url:
+                seen.add(vod_url)
+                videos.append({
+                    "vod_id": vod_url,
+                    "vod_name": title,
+                    "vod_pic": pic,
+                    "vod_remarks": remarks,
+                })
+
         return videos
+
     def homeContent(self, filter):
         html = self._fetch_html(self.home_url)
         soup = BeautifulSoup(html, "html.parser") if html else None
@@ -109,16 +132,8 @@ def _parse_cards_test(self, html):
         return {"class": classes, "filters": {}}
 
     def homeVideoContent(self):
-            html = self._fetch_html(self.home_url)
-            self._debug_dump(html)
-            return {"list": self._parse_cards(html)[:24]}
-        
-    def _debug_dump(self, html, filename="/sdcard/mvffm_debug.html"):
-            try:
-                with open(filename, "w", encoding="utf-8") as f:
-                    f.write(html or "")
-            except Exception:
-                pass
+        html = self._fetch_html(self.home_url)
+        return {"list": self._parse_cards(html)[:24]}
 
     def categoryContent(self, tid, pg, filter, extend):
         page = int(pg) if str(pg).isdigit() else 1
@@ -188,7 +203,6 @@ def _parse_cards_test(self, html):
             if country_el:
                 area = country_el.get_text(" ", strip=True)
 
-            # 1. 優先擷取影集集數清單（#seasons）
             episodes = soup.select("#seasons .se-c .se-a ul.episodios li")
             if episodes:
                 ep_items = []
@@ -203,7 +217,6 @@ def _parse_cards_test(self, html):
                     play_from_list.append("預設線路")
                     play_url_list.append("#".join(ep_items))
 
-            # 2. 若非多集清單，檢查播放器選項或內嵌播放器頁
             if not play_url_list:
                 player_options = soup.select(".dooplay_player .options ul li[data-post], .dooplay_player .options ul li")
                 iframe = soup.select_one(".responsiveWrapper iframe[src], .dooplay_player iframe[src], iframe[src]")
@@ -254,7 +267,6 @@ def _parse_cards_test(self, html):
         headers = dict(self.headers)
         headers["Referer"] = self.home_url
 
-        # 若傳入已是直連影片網址
         if re.search(r"\.(m3u8|mp4)(\?|$)", id, re.I):
             return {
                 "parse": 0,
@@ -265,7 +277,6 @@ def _parse_cards_test(self, html):
 
         html = self._fetch_html(id)
         if html:
-            # 嘗試從頁面原始碼或腳本中直接匹配 m3u8 / mp4
             stream_match = re.search(
                 r"""https?://[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*""",
                 html,
@@ -279,7 +290,6 @@ def _parse_cards_test(self, html):
                     "header": headers,
                 }
 
-        # 交由 TVBox 內建播放器/嗅探處理動態載入或 ArtPlayer / iframe
         return {
             "parse": 1,
             "playUrl": "",
