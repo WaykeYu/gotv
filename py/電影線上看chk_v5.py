@@ -102,7 +102,7 @@ class Spider(Spider):
 
         return videos
 
-def homeContent(self, filter):
+    def homeContent(self, filter):
         html = self._fetch_html(self.home_url)
         soup = BeautifulSoup(html, "html.parser") if html else None
 
@@ -111,24 +111,23 @@ def homeContent(self, filter):
         seen_names = set()
 
         def add_class(name, href):
-            name = " ".join((name or "").split()).strip()
-            href = (href or "").strip()
-            if not name or not href or len(name) > 20:
+            clean_name = " ".join((name or "").split()).strip()
+            clean_href = (href or "").strip()
+            if not clean_name or not clean_href or len(clean_name) > 20:
                 return
-            if href in ("#", "/") or href.startswith(("javascript:", "mailto:", "#")):
+            if clean_href in ("#", "/") or clean_href.startswith(("javascript:", "mailto:", "#")):
                 return
-            if name in ("首頁", "首页", "Home", "登入", "登录", "註冊", "注册", "留言", "DMCA"):
+            if clean_name in ("首頁", "首页", "Home", "登入", "登录", "註冊", "注册", "留言", "DMCA"):
                 return
-            full_href = urljoin(self.site_url, href)
+            full_href = urljoin(self.site_url, clean_href)
             if not full_href.startswith(self.site_url):
                 return
-            if full_href not in seen_ids and name not in seen_names:
+            if full_href not in seen_ids and clean_name not in seen_names:
                 seen_ids.add(full_href)
-                seen_names.add(name)
-                classes.append({"type_name": name, "type_id": full_href})
+                seen_names.add(clean_name)
+                classes.append({"type_name": clean_name, "type_id": full_href})
 
         if soup:
-            # 擴大抓取主導覽、子選單、類型/分類區塊
             selectors = [
                 "header nav a",
                 ".head-main-nav a",
@@ -144,7 +143,6 @@ def homeContent(self, filter):
                 for a in soup.select(sel):
                     add_class(a.get_text(" ", strip=True), a.get("href"))
 
-        # 若抓到的分類太少，補充常見路徑保底（可依實際網址微調）
         fallback_classes = [
             ("電影", f"{self.site_url}/movies/"),
             ("影集", f"{self.site_url}/tvshows/"),
