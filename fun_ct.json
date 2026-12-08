@@ -100,6 +100,17 @@
   ],
   "sites": [
     {
+      "key": "jkun資源",
+      "name": "jkun | 采集",
+      "type": 1,
+      "api": "https://jkunzyapi.com/api.php/provide/vod",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "playUrl": "https://jkunjiexi.com/?url=",
+      "filterable": 1
+    },
+    {
       "key": "115資源",
       "name": "115 | 采集",
       "type": 1,
@@ -111,10 +122,10 @@
       "filterable": 1
     },
     {
-      "key": "火速资源站",
-      "name": "火速 | 采集",
+      "key": "黃色倉庫<18+>",
+      "name": "黃色 | 采集",
       "type": 1,
-      "api": "https://api.huosuapi.cc/api.php/provide/vod/",
+      "api": "https://hsckzy888.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
@@ -132,6 +143,16 @@
       "filterable": 1
     },
     {
+      "key": "越南资源",
+      "name": "越南 | 采集",
+      "type": 1,
+      "api": "https://api.vnzyz.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "filterable": 1
+    },
+    {
       "key": "玉兔資源",
       "name": "玉兔 | 采集",
       "type": 1,
@@ -143,31 +164,61 @@
       "filterable": 1
     },
     {
-      "key": "jkun資源",
-      "name": "jkun | 采集",
+      "key": "免费资源站",
+      "name": "免费 | 采集",
       "type": 1,
-      "api": "https://jkunzyapi.com/api.php/provide/vod",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "playUrl": "https://jkunjiexi.com/?url=",
-      "filterable": 1
-    },
-    {
-      "key": "黃色倉庫<18+>",
-      "name": "黃色 | 采集",
-      "type": 1,
-      "api": "https://hsckzy888.com/api.php/provide/vod/",
+      "api": "https://yuanlib.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
       "filterable": 1
     },
     {
-      "key": "越南资源",
-      "name": "越南 | 采集",
+      "key": "ck資源",
+      "name": "ck | 采集",
       "type": 1,
-      "api": "https://api.vnzyz.com/api.php/provide/vod/",
+      "api": "https://ckzy.me/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "filterable": 1
+    },
+    {
+      "key": "火速资源站",
+      "name": "火速 | 采集",
+      "type": 1,
+      "api": "https://api.huosuapi.cc/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "filterable": 1
+    },
+    {
+      "key": "色猫资源",
+      "name": "色猫 | 采集",
+      "type": 1,
+      "api": "https://caiji.semaozy.net/inc/apijson_vod.php",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "playUrl": "https://jipinvip1.com/m3u8/?url=",
+      "filterable": 1
+    },
+    {
+      "key": "黃色AV资源<18+>",
+      "name": "黃色AV | 采集",
+      "type": 1,
+      "api": "https://www.pgxdy.com/api/json.php",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "filterable": 1
+    },
+    {
+      "key": "小鸡资源",
+      "name": "小鸡Live | 采集",
+      "type": 1,
+      "api": "https://api.xiaojizy.live/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
@@ -185,10 +236,10 @@
       "filterable": 1
     },
     {
-      "key": "免费资源站",
-      "name": "免费 | 采集",
+      "key": "淫水機资源",
+      "name": "淫水機 | 采集",
       "type": 1,
-      "api": "https://yuanlib.com/api.php/provide/vod/",
+      "api": "https://www.xrbsp.com/api/json.php",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
@@ -215,61 +266,21 @@
       "filterable": 1
     },
     {
-      "key": "黃色AV资源<18+>",
-      "name": "黃色AV | 采集",
+      "key": "森林資源",
+      "name": "森林 | 采集",
       "type": 1,
-      "api": "https://www.pgxdy.com/api/json.php",
+      "api": "https://slapibf.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
+      "playUrl": "https://slslplay.com/?url=",
       "filterable": 1
     },
     {
-      "key": "美少女资源",
-      "name": "美少女 | 采集",
+      "key": "嘿嘿资源",
+      "name": "嘿嘿 | 采集",
       "type": 1,
-      "api": "https://www.msnii.com/api/json.php",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "filterable": 1
-    },
-    {
-      "key": "淫水機资源",
-      "name": "淫水機 | 采集",
-      "type": 1,
-      "api": "https://www.xrbsp.com/api/json.php",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "filterable": 1
-    },
-    {
-      "key": "ck資源",
-      "name": "ck | 采集",
-      "type": 1,
-      "api": "https://ckzy.me/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "filterable": 1
-    },
-    {
-      "key": "色猫资源",
-      "name": "色猫 | 采集",
-      "type": 1,
-      "api": "https://caiji.semaozy.net/inc/apijson_vod.php",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "playUrl": "https://jipinvip1.com/m3u8/?url=",
-      "filterable": 1
-    },
-    {
-      "key": "小鸡资源",
-      "name": "小鸡Live | 采集",
-      "type": 1,
-      "api": "https://api.xiaojizy.live/provide/vod/",
+      "api": "https://api.heiapi.cc/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
@@ -286,24 +297,14 @@
       "filterable": 1
     },
     {
-      "key": "嘿嘿资源",
-      "name": "嘿嘿 | 采集",
+      "key": "新极品资源",
+      "name": "新极品 | 采集",
       "type": 1,
-      "api": "https://api.heiapi.cc/api.php/provide/vod/",
+      "api": "https://jipinvip1.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
-      "filterable": 1
-    },
-    {
-      "key": "森林資源",
-      "name": "森林 | 采集",
-      "type": 1,
-      "api": "https://slapibf.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "playUrl": "https://slslplay.com/?url=",
+      "playUrl": "https://jipinvip1.com/m3u8/?url=",
       "filterable": 1
     },
     {
@@ -314,17 +315,6 @@
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
-      "filterable": 1
-    },
-    {
-      "key": "新极品资源",
-      "name": "新极品 | 采集",
-      "type": 1,
-      "api": "https://jipinvip1.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "playUrl": "https://jipinvip1.com/m3u8/?url=",
       "filterable": 1
     },
     {
@@ -392,6 +382,16 @@
       "filterable": 0
     },
     {
+      "key": "辣椒資源",
+      "name": "辣椒 | 采集",
+      "type": 1,
+      "api": "https://apilj.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "filterable": 1
+    },
+    {
       "key": "souav",
       "name": "souav | 采集",
       "type": 1,
@@ -403,24 +403,23 @@
       "filterable": 1
     },
     {
-      "key": "辣椒資源",
-      "name": "辣椒 | 采集",
+      "key": "美少女资源",
+      "name": "美少女 | 采集",
       "type": 1,
-      "api": "https://apilj.com/api.php/provide/vod/",
+      "api": "https://www.msnii.com/api/json.php",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
       "filterable": 1
     },
     {
-      "key": "番茄資源",
-      "name": "番茄 | 采集",
+      "key": "鲨鱼资源",
+      "name": "鲨鱼 | 采集",
       "type": 1,
-      "api": "https://fqzy.me/api.php/provide/vod/",
+      "api": "https://shayuapi.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
-      "playUrl": "https://xxb-player.com/player.php?url=",
       "filterable": 1
     },
     {
@@ -445,13 +444,24 @@
       "filterable": 1
     },
     {
-      "key": "鲨鱼资源",
-      "name": "鲨鱼 | 采集",
+      "key": "星夜资源",
+      "name": "星夜 | 采集",
       "type": 1,
-      "api": "https://shayuapi.com/api.php/provide/vod/",
+      "api": "https://xyezy.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
+      "filterable": 1
+    },
+    {
+      "key": "番茄資源",
+      "name": "番茄 | 采集",
+      "type": 1,
+      "api": "https://fqzy.me/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "playUrl": "https://xxb-player.com/player.php?url=",
       "filterable": 1
     },
     {
@@ -459,16 +469,6 @@
       "name": "乐播 | 采集",
       "type": 1,
       "api": "https://lbapi9.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "filterable": 1
-    },
-    {
-      "key": "星夜资源",
-      "name": "星夜 | 采集",
-      "type": 1,
-      "api": "https://xyezy.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
