@@ -2,8 +2,15 @@
   "spider": "./jar/xs.jar",
   "sites": [
     {
+      "key": "pronlulu",
+      "name": "pronlulu",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/ss/pronlulu.json"
+    },
+    {
       "key": "js_欧乐影院",
-      "name": "[JS] 欧乐影院 (76ms)",
+      "name": "[JS] 欧乐影院 (80ms)",
       "type": 3,
       "api": "./js/欧乐影院.js",
       "searchable": 1,
@@ -12,15 +19,8 @@
       "ext": "https://www.oleol.com"
     },
     {
-      "key": "pronlulu",
-      "name": "pronlulu",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/ss/pronlulu.json"
-    },
-    {
       "key": "js_cilixiong",
-      "name": "[JS] cilixiong (127ms)",
+      "name": "[JS] cilixiong (99ms)",
       "type": 3,
       "api": "./js/cilixiong.js",
       "searchable": 1,
@@ -30,7 +30,7 @@
     },
     {
       "key": "js_注视影视",
-      "name": "[JS] 注视影视 (166ms)",
+      "name": "[JS] 注视影视 (133ms)",
       "type": 3,
       "api": "./js/注视影视.js",
       "searchable": 1,
@@ -39,8 +39,18 @@
       "ext": "https://gaze.run"
     },
     {
+      "key": "js_央视频",
+      "name": "[JS] 央视频 (300ms)",
+      "type": 3,
+      "api": "./js/央视频.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://m.yangshipin.cn"
+    },
+    {
       "key": "js_嘀嗒影视",
-      "name": "[JS] 嘀嗒影视 (566ms)",
+      "name": "[JS] 嘀嗒影视 (309ms)",
       "type": 3,
       "api": "./js/嘀嗒影视.js",
       "searchable": 1,
@@ -50,7 +60,7 @@
     },
     {
       "key": "js_B站",
-      "name": "[JS] B站 (1020ms)",
+      "name": "[JS] B站 (1161ms)",
       "type": 3,
       "api": "./js/B站.js",
       "searchable": 1,
@@ -60,23 +70,13 @@
     },
     {
       "key": "js_xp天堂",
-      "name": "[JS] xp天堂 (1285ms)",
+      "name": "[JS] xp天堂 (1205ms)",
       "type": 3,
       "api": "./js/ss/xp天堂.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "ext": "https://attack.bjidvlyog.com"
-    },
-    {
-      "key": "js_央视频",
-      "name": "[JS] 央视频 (1371ms)",
-      "type": 3,
-      "api": "./js/央视频.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://m.yangshipin.cn"
     },
     {
       "key": "农民影视",
