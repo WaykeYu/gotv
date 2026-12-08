@@ -41,6 +41,20 @@ class Spider(Spider):
         ref = base_url or self.site_url
         return urljoin(ref, u)
 
+    def _is_mxdrop_url(self, url):
+        low = (url or "").lower()
+        return "mixdrop" in low or "mxdrop" in low
+
+    def _normalize_mxdrop_embed(self, raw_url):
+        norm = self._normalize_url(raw_url)
+        if not norm:
+            return ""
+        # 將 /f/<id> 轉為 /e/<id>，並移除 ?download 參數
+        m = re.match(r"^(https?://[^/]*(?:mixdrop|mxdrop)[^/]*)/[fe]/([A-Za-z0-9]+)", norm, re.I)
+        if m:
+            return f"{m.group(1)}/e/{m.group(2)}"
+        return norm
+
     def _fetch_html(self, url, referer=None):
         try:
             target = self._normalize_url(url)
@@ -56,6 +70,70 @@ class Spider(Spider):
             return res.text
         except Exception:
             return ""
+
+    def _unpack_packer(self, p, a, c, k):
+        """
+        解開 Dean Edwards p,a,c,k,e,d 混淆 JS
+        """
+        def encode_base(n, base):
+            chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            if n < base:
+                return chars[n]
+            return encode_base(n // base, base) + chars[n % base]
+
+        dic = {}
+        for i in range(c - 1, -1, -1):
+            key = encode_base(i, a)
+            val = k[i] if i < len(k) and k[i] else key
+            dic[key] = val
+
+        return re.sub(r"\b\w+\b", lambda m: dic.get(m.group(0), m.group(0)), p)
+
+    def _resolve_mxdrop_mp4(self, raw_url):
+        """
+        抓取 mxdrop / mixdrop 嵌入頁並解析 MDCore.wurl 直連 MP4
+        """
+        embed_url = self._normalize_mxdrop_embed(raw_url)
+        if not embed_url:
+            return "", ""
+
+        parsed = urlparse(embed_url)
+        embed_referer = f"{parsed.scheme}://{parsed.netloc}/" if parsed.scheme and parsed.netloc else "https://mxdrop.click/"
+        html = self._fetch_html(embed_url, referer=embed_referer)
+        if not html:
+            return "", embed_referer
+
+        # 1. 檢查是否直接存在未混淆的 wurl 或 .mp4
+        direct_wurl = re.search(r"""wurl\s*=\s*["']([^"']+\.mp4[^"']*)["']""", html, re.I)
+        if direct_wurl:
+            return self._normalize_url(direct_wurl.group(1)), embed_url
+
+        # 2. 尋找 eval(function(p,a,c,k,e,d){...}) 並解碼
+        packer_matches = re.finditer(
+            r"""eval\(function\(p,a,c,k,e,[dr]\)\{.*?\}\('(.*?)',\s*(\d+),\s*(\d+),\s*'(.*?)'\.split\('\|'\)""",
+            html,
+            re.S,
+        )
+        for pm in packer_matches:
+            p_str = pm.group(1).replace("\\'", "'").replace("\\\\", "\\")
+            base_a = int(pm.group(2))
+            count_c = int(pm.group(3))
+            keywords = pm.group(4).split("|")
+            unpacked = self._unpack_packer(p_str, base_a, count_c, keywords)
+
+            wurl_m = re.search(r"""wurl\s*=\s*["']([^"']+)["']""", unpacked, re.I)
+            if wurl_m:
+                mp4_url = self._normalize_url(wurl_m.group(1))
+                if mp4_url:
+                    return mp4_url, embed_url
+
+            mp4_m = re.search(r"""((?:https?:)?//[^\s"'<>\\]+\.mp4[^\s"'<>\\]*)""", unpacked, re.I)
+            if mp4_m:
+                mp4_url = self._normalize_url(mp4_m.group(1))
+                if mp4_url:
+                    return mp4_url, embed_url
+
+        return "", embed_url
 
     def _check_m3u8_alive(self, m3u8_url, referer):
         try:
@@ -431,22 +509,22 @@ class Spider(Spider):
                     play_from_list.append("預設線路")
                     play_url_list.append("#".join(ep_items))
 
-            # 2. 檢查外部播放源（如 mixdrop）或內嵌 iframe / 播放器選項
+            # 2. 檢查外部播放源（如 mxdrop / mixdrop）或內嵌 iframe / 播放器選項
             if not play_url_list:
-                mixdrop_links = []
+                mxdrop_links = []
                 for a in soup.select("a[href]"):
                     raw_href = (a.get("href") or "").strip()
-                    if "mixdrop" in raw_href.lower():
-                        norm_href = self._normalize_url(raw_href, vod_url)
-                        label = a.get_text(" ", strip=True) or "MixDrop"
-                        mixdrop_links.append(f"{label}${norm_href}")
+                    if self._is_mxdrop_url(raw_href):
+                        norm_href = self._normalize_mxdrop_embed(raw_href)
+                        label = a.get_text(" ", strip=True) or "MxDrop"
+                        mxdrop_links.append(f"{label}${norm_href}")
 
                 player_options = soup.select(".dooplay_player .options ul li[data-post], .dooplay_player .options ul li")
                 iframe = soup.select_one(".responsiveWrapper iframe[src], .dooplay_player iframe[src], iframe[src]")
 
-                if mixdrop_links:
-                    play_from_list.append("MixDrop")
-                    play_url_list.append("#".join(mixdrop_links))
+                if mxdrop_links:
+                    play_from_list.append("MxDrop")
+                    play_url_list.append("#".join(mxdrop_links))
                 elif iframe and iframe.get("src"):
                     src_url = self._normalize_url(iframe.get("src").strip(), vod_url)
                     play_from_list.append("預設線路")
@@ -501,11 +579,9 @@ class Spider(Spider):
                 "url": "",
             }
 
-        parsed = urlparse(target_url)
-        referer = f"{parsed.scheme}://{parsed.netloc}/" if parsed.scheme and parsed.netloc else "https://www.mvffm.net/"
         headers = {
             "User-Agent": self.headers["User-Agent"],
-            "Referer": referer,
+            "Referer": "https://www.mvffm.net/",
         }
 
         if re.search(r"\.(m3u8|mp4)(\?|$)", target_url, re.I):
@@ -515,17 +591,46 @@ class Spider(Spider):
                 "header": headers,
             }
 
-        # MixDrop 連結（如 //mixdrop.ag/f/jdk3n7k6sv7kd6?download）交由嗅探/解析處理
-        if "mixdrop" in target_url.lower():
+        # 針對 mxdrop.click / mixdrop 連結，直接解碼出 MDCore.wurl 的 MP4 直連
+        if self._is_mxdrop_url(target_url):
+            mp4_url, embed_ref = self._resolve_mxdrop_mp4(target_url)
+            mx_headers = {
+                "User-Agent": self.headers["User-Agent"],
+                "Referer": embed_ref or "https://mxdrop.click/",
+            }
+            if mp4_url:
+                return {
+                    "parse": 0,
+                    "url": mp4_url,
+                    "header": mx_headers,
+                }
             return {
                 "parse": 1,
                 "jx": "1",
-                "url": target_url,
-                "header": headers,
+                "url": self._normalize_mxdrop_embed(target_url),
+                "header": mx_headers,
             }
 
         try:
             html = self._fetch_html(target_url, referer="https://www.mvffm.net/")
+            # 若詳情/播放頁內嵌了 mxdrop 連結，順便嘗試解碼
+            mx_in_html = re.search(
+                r"""((?:https?:)?//[^"'\s<>]+(?:mixdrop|mxdrop)[^"'\s<>]+/[fe]/[A-Za-z0-9]+)""",
+                html,
+                re.I,
+            )
+            if mx_in_html:
+                mp4_url, embed_ref = self._resolve_mxdrop_mp4(mx_in_html.group(1))
+                if mp4_url:
+                    return {
+                        "parse": 0,
+                        "url": mp4_url,
+                        "header": {
+                            "User-Agent": self.headers["User-Agent"],
+                            "Referer": embed_ref or "https://mxdrop.click/",
+                        },
+                    }
+
             stream_url = self._extract_stream_url(html, "https://www.mvffm.net/")
             if stream_url:
                 is_direct = bool(re.search(r"\.(m3u8|mp4)(\?|$)", stream_url, re.I))
