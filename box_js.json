@@ -2,22 +2,15 @@
   "spider": "./jar/xs.jar",
   "sites": [
     {
-      "key": "lb",
-      "name": "lb",
+      "key": "哆啦新番社",
+      "name": "哆啦新番社",
       "type": 3,
       "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/json/lb.json"
-    },
-    {
-      "key": "爱看",
-      "name": "爱看",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/爱看.json"
+      "ext": "./js/xiaosa/XBPQ/哆啦新番社.json"
     },
     {
       "key": "js_楓林追劇",
-      "name": "[JS] 楓林追劇 (85ms)",
+      "name": "[JS] 楓林追劇 (77ms)",
       "type": 3,
       "api": "./js/楓林追劇.js",
       "searchable": 1,
@@ -33,14 +26,21 @@
       "ext": "./js/xiaosa/XBPQ/面包影视.json"
     },
     {
-      "key": "js_人人电影网",
-      "name": "[JS] 人人电影网 (88ms)",
+      "key": "lb",
+      "name": "lb",
       "type": 3,
-      "api": "./js/xiaosa/js/人人电影网.js",
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/json/lb.json"
+    },
+    {
+      "key": "js_海龟",
+      "name": "[JS] 海龟 (98ms)",
+      "type": 3,
+      "api": "./js/海龟.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.rrdynb.com"
+      "ext": "https://www.haigui.tv"
     },
     {
       "key": "花都",
@@ -50,38 +50,35 @@
       "ext": "./js/ss/花都.json"
     },
     {
-      "key": "js_海龟",
-      "name": "[JS] 海龟 (108ms)",
+      "key": "短剧影视",
+      "name": "短剧影视",
       "type": 3,
-      "api": "./js/海龟.js",
+      "api": "csp_XBPQ",
+      "ext": "./js/s/短剧影视.json"
+    },
+    {
+      "key": "爱看",
+      "name": "爱看",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/爱看.json"
+    },
+    {
+      "key": "js_奇米动漫",
+      "name": "[JS] 奇米动漫 (119ms)",
+      "type": 3,
+      "api": "./js/xiaosa/js/奇米动漫.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.haigui.tv"
+      "ext": "http://www.qimiqimi.net"
     },
     {
-      "key": "玩偶",
-      "name": "玩偶",
+      "key": "秀儿",
+      "name": "秀儿",
       "type": 3,
       "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/json/玩偶.json"
-    },
-    {
-      "key": "电影港",
-      "name": "电影港",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/XYQHiker/电影港.json"
-    },
-    {
-      "key": "js_dygang",
-      "name": "[JS] dygang (129ms)",
-      "type": 3,
-      "api": "./js/dygang.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.dygang.tv"
+      "ext": "./js/s/秀儿.json"
     },
     {
       "key": "小镇影视",
@@ -91,18 +88,49 @@
       "ext": "./js/xiaosa/XBPQ/小镇影视.json"
     },
     {
-      "key": "短剧影视",
-      "name": "短剧影视",
+      "key": "js_人人电影网",
+      "name": "[JS] 人人电影网 (132ms)",
       "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/短剧影视.json"
+      "api": "./js/xiaosa/js/人人电影网.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.rrdynb.com"
     },
     {
-      "key": "哆啦新番社",
-      "name": "哆啦新番社",
+      "key": "BT天堂",
+      "name": "BT天堂",
       "type": 3,
       "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/XBPQ/哆啦新番社.json"
+      "ext": "./js/s/BT天堂.json"
+    },
+    {
+      "key": "莫小影视",
+      "name": "莫小影视",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/XBPQ/莫小影视.json"
+    },
+    {
+      "key": "哔嘀影视",
+      "name": "哔嘀影视",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/哔嘀影视.json"
+    },
+    {
+      "key": "歪片影视",
+      "name": "歪片影视",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/歪片影视.json"
+    },
+    {
+      "key": "电影港",
+      "name": "电影港",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/电影港.json"
     },
     {
       "key": "面包_v2",
@@ -120,7 +148,7 @@
     },
     {
       "key": "js_apple",
-      "name": "[JS] apple (196ms)",
+      "name": "[JS] apple (200ms)",
       "type": 3,
       "api": "./js/apple.js",
       "searchable": 1,
@@ -129,11 +157,21 @@
       "ext": "http://asp.xpgtv.com"
     },
     {
-      "key": "蜡笔",
-      "name": "蜡笔",
+      "key": "js_dygang",
+      "name": "[JS] dygang (202ms)",
+      "type": 3,
+      "api": "./js/dygang.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.dygang.tv"
+    },
+    {
+      "key": "玩偶",
+      "name": "玩偶",
       "type": 3,
       "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/json/蜡笔.json"
+      "ext": "./js/xiaosa/json/玩偶.json"
     },
     {
       "key": "尼玛影视",
@@ -143,55 +181,14 @@
       "ext": "./js/s/尼玛影视.json"
     },
     {
-      "key": "js_异世界",
-      "name": "[JS] 异世界 (213ms)",
-      "type": 3,
-      "api": "./js/xiaosa/js/异世界.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.dmmiku.com"
-    },
-    {
       "key": "js_555影视",
-      "name": "[JS] 555影视 (243ms)",
+      "name": "[JS] 555影视 (234ms)",
       "type": 3,
       "api": "./js/555影视.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "ext": "https://www.55i5m2t9p6.shop"
-    },
-    {
-      "key": "js_奇米动漫",
-      "name": "[JS] 奇米动漫 (253ms)",
-      "type": 3,
-      "api": "./js/xiaosa/js/奇米动漫.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "http://www.qimiqimi.net"
-    },
-    {
-      "key": "三九影视",
-      "name": "三九影视",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/XBPQ/三九影视.json"
-    },
-    {
-      "key": "BT天堂",
-      "name": "BT天堂",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/BT天堂.json"
-    },
-    {
-      "key": "莫小影视",
-      "name": "莫小影视",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/XBPQ/莫小影视.json"
     },
     {
       "key": "雪糕影视",
@@ -201,25 +198,21 @@
       "ext": "./js/xiaosa/XBPQ/雪糕影视.json"
     },
     {
-      "key": "wogg",
-      "name": "wogg",
+      "key": "三九影视",
+      "name": "三九影视",
       "type": 3,
       "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/json/wogg.json"
+      "ext": "./js/xiaosa/XBPQ/三九影视.json"
     },
     {
-      "key": "歪片影视",
-      "name": "歪片影视",
+      "key": "js_异世界",
+      "name": "[JS] 异世界 (348ms)",
       "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/歪片影视.json"
-    },
-    {
-      "key": "哔嘀影视",
-      "name": "哔嘀影视",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/哔嘀影视.json"
+      "api": "./js/xiaosa/js/异世界.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.dmmiku.com"
     },
     {
       "key": "三四影视",
@@ -229,24 +222,28 @@
       "ext": "./js/xiaosa/XBPQ/三四影视.json"
     },
     {
-      "key": "js_aipanso",
-      "name": "[JS] aipanso (350ms)",
+      "key": "js_xzys",
+      "name": "[JS] xzys (385ms)",
       "type": 3,
-      "api": "./js/aipanso.js",
+      "api": "./js/xzys.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://aipanso.com"
+      "ext": "https://xzys.fun"
     },
     {
-      "key": "js_tzfile",
-      "name": "[JS] tzfile (388ms)",
+      "key": "wogg",
+      "name": "wogg",
       "type": 3,
-      "api": "./js/tzfile.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://t-rex.tzfile.com"
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/json/wogg.json"
+    },
+    {
+      "key": "蜡笔",
+      "name": "蜡笔",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/json/蜡笔.json"
     },
     {
       "key": "泥巴影视",
@@ -256,106 +253,11 @@
       "ext": "./js/s/泥巴影视.json"
     },
     {
-      "key": "js_xzys",
-      "name": "[JS] xzys (431ms)",
-      "type": 3,
-      "api": "./js/xzys.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://xzys.fun"
-    },
-    {
-      "key": "多多",
-      "name": "多多",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/json/多多.json"
-    },
-    {
-      "key": "js_huya",
-      "name": "[JS] huya (515ms)",
-      "type": 3,
-      "api": "./js/huya.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.huya.com"
-    },
-    {
       "key": "采集静态",
       "name": "采集静态",
       "type": 3,
       "api": "csp_XBPQ",
       "ext": "./js/xiaosa/json/采集静态.json"
-    },
-    {
-      "key": "js_ddys",
-      "name": "[JS] ddys (563ms)",
-      "type": 3,
-      "api": "./js/ddys.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://ddys.wiki"
-    },
-    {
-      "key": "aa",
-      "name": "aa",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/aa.json"
-    },
-    {
-      "key": "js_kkpans",
-      "name": "[JS] kkpans (599ms)",
-      "type": 3,
-      "api": "./js/kkpans.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.kkpans.com"
-    },
-    {
-      "key": "js_meijumi",
-      "name": "[JS] meijumi (611ms)",
-      "type": 3,
-      "api": "./js/meijumi.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.meijumi.net"
-    },
-    {
-      "key": "斗鱼直播",
-      "name": "斗鱼直播",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/斗鱼直播.json"
-    },
-    {
-      "key": "小枫影视",
-      "name": "小枫影视",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/小枫影视.json"
-    },
-    {
-      "key": "js_index.config",
-      "name": "[JS] index.config (667ms)",
-      "type": 3,
-      "api": "./js/index.config.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://sub.ottiptv.cc/bililive.m3u"
-    },
-    {
-      "key": "秀儿",
-      "name": "秀儿",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/秀儿.json"
     },
     {
       "key": "可可影视1",
@@ -365,24 +267,75 @@
       "ext": "./js/s/可可影视1.json"
     },
     {
-      "key": "js_全盘",
-      "name": "[JS] 全盘 (778ms)",
+      "key": "js_kkpans",
+      "name": "[JS] kkpans (484ms)",
       "type": 3,
-      "api": "./js/xiaosa/js/全盘.js",
+      "api": "./js/kkpans.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://so.yuneu.com"
+      "ext": "https://www.kkpans.com"
     },
     {
-      "key": "js_低端影视",
-      "name": "[JS] 低端影视 (820ms)",
+      "key": "多多",
+      "name": "多多",
       "type": 3,
-      "api": "./js/低端影视.js",
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/json/多多.json"
+    },
+    {
+      "key": "aa",
+      "name": "aa",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/aa.json"
+    },
+    {
+      "key": "小枫影视",
+      "name": "小枫影视",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/小枫影视.json"
+    },
+    {
+      "key": "js_tzfile",
+      "name": "[JS] tzfile (586ms)",
+      "type": 3,
+      "api": "./js/tzfile.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.ddys.run"
+      "ext": "https://t-rex.tzfile.com"
+    },
+    {
+      "key": "js_aipanso",
+      "name": "[JS] aipanso (600ms)",
+      "type": 3,
+      "api": "./js/aipanso.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://aipanso.com"
+    },
+    {
+      "key": "js_meijumi",
+      "name": "[JS] meijumi (642ms)",
+      "type": 3,
+      "api": "./js/meijumi.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.meijumi.net"
+    },
+    {
+      "key": "js_ddys",
+      "name": "[JS] ddys (658ms)",
+      "type": 3,
+      "api": "./js/ddys.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://ddys.wiki"
     },
     {
       "key": "玩偶哥哥",
@@ -392,80 +345,34 @@
       "ext": "./js/s/玩偶哥哥.json"
     },
     {
-      "key": "aliyunpansearch",
-      "name": "aliyunpansearch",
+      "key": "js_index.config",
+      "name": "[JS] index.config (757ms)",
       "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/json/aliyunpansearch.json"
-    },
-    {
-      "key": "巴士动漫",
-      "name": "巴士动漫",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/XYQHiker/巴士动漫.json"
-    },
-    {
-      "key": "js_funletu",
-      "name": "[JS] funletu (892ms)",
-      "type": 3,
-      "api": "./js/funletu.js",
+      "api": "./js/index.config.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://v.funletu.com"
+      "ext": "https://sub.ottiptv.cc/bililive.m3u"
     },
     {
-      "key": "番茄短剧",
-      "name": "番茄短剧",
+      "key": "js_huya",
+      "name": "[JS] huya (774ms)",
       "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/XBPQ/番茄短剧.json"
-    },
-    {
-      "key": "小红",
-      "name": "小红",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/小红.json"
-    },
-    {
-      "key": "影搜",
-      "name": "影搜",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/影搜.json"
-    },
-    {
-      "key": "养生堂",
-      "name": "养生堂",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/XBPQ/养生堂.json"
-    },
-    {
-      "key": "河马短剧",
-      "name": "河马短剧",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/河马短剧.json"
-    },
-    {
-      "key": "农民影视",
-      "name": "农民影视",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/XYQHiker/农民影视.json"
-    },
-    {
-      "key": "js_tuxiaobei",
-      "name": "[JS] tuxiaobei (1052ms)",
-      "type": 3,
-      "api": "./js/tuxiaobei.js",
+      "api": "./js/huya.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.tuxiaobei.com"
+      "ext": "https://www.huya.com"
+    },
+    {
+      "key": "js_低端影视",
+      "name": "[JS] 低端影视 (792ms)",
+      "type": 3,
+      "api": "./js/低端影视.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.ddys.run"
     },
     {
       "key": "人人",
@@ -475,79 +382,45 @@
       "ext": "./js/s/人人.json"
     },
     {
-      "key": "八号影视",
-      "name": "八号影视",
+      "key": "js_funletu",
+      "name": "[JS] funletu (946ms)",
       "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/八号影视.json"
-    },
-    {
-      "key": "js_新韩剧网",
-      "name": "[JS] 新韩剧网 (1106ms)",
-      "type": 3,
-      "api": "./js/新韩剧网.js",
+      "api": "./js/funletu.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.hanju7.com"
+      "ext": "https://v.funletu.com"
     },
     {
-      "key": "js_xb6v",
-      "name": "[JS] xb6v (1201ms)",
+      "key": "影搜",
+      "name": "影搜",
       "type": 3,
-      "api": "./js/xb6v.js",
+      "api": "csp_XBPQ",
+      "ext": "./js/s/影搜.json"
+    },
+    {
+      "key": "js_全盘",
+      "name": "[JS] 全盘 (1021ms)",
+      "type": 3,
+      "api": "./js/xiaosa/js/全盘.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "http://www.xb6v.com"
+      "ext": "https://so.yuneu.com"
     },
     {
-      "key": "兔小贝",
-      "name": "兔小贝",
+      "key": "养生堂",
+      "name": "养生堂",
       "type": 3,
       "api": "csp_XBPQ",
-      "ext": "./js/s/兔小贝.json"
+      "ext": "./js/xiaosa/XBPQ/养生堂.json"
     },
     {
-      "key": "飞快",
-      "name": "飞快",
+      "key": "aliyunpansearch",
+      "name": "aliyunpansearch",
       "type": 3,
       "api": "csp_XBPQ",
-      "ext": "./js/s/飞快.json"
-    },
-    {
-      "key": "zz",
-      "name": "zz",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/json/zz.json"
-    },
-    {
-      "key": "兔小贝2",
-      "name": "兔小贝2",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/s/兔小贝2.json"
-    },
-    {
-      "key": "js_荐片",
-      "name": "[JS] 荐片 (1703ms)",
-      "type": 3,
-      "api": "./js/荐片.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://api.ztcgi.com"
-    },
-    {
-      "key": "js_金牌影视-DS",
-      "name": "[JS] 金牌影视-DS (1766ms)",
-      "type": 3,
-      "api": "./js/金牌影视-DS.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.sizhengxt.com"
+      "ext": "./js/xiaosa/json/aliyunpansearch.json"
     },
     {
       "key": "alist",
@@ -557,11 +430,124 @@
       "ext": "./js/xiaosa/json/alist.json"
     },
     {
-      "key": "桃子影视",
-      "name": "桃子影视",
+      "key": "巴士动漫",
+      "name": "巴士动漫",
       "type": 3,
       "api": "csp_XBPQ",
-      "ext": "./js/s/桃子影视.json"
+      "ext": "./js/xiaosa/XYQHiker/巴士动漫.json"
+    },
+    {
+      "key": "河马短剧",
+      "name": "河马短剧",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/河马短剧.json"
+    },
+    {
+      "key": "js_新韩剧网",
+      "name": "[JS] 新韩剧网 (1108ms)",
+      "type": 3,
+      "api": "./js/新韩剧网.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.hanju7.com"
+    },
+    {
+      "key": "js_xb6v",
+      "name": "[JS] xb6v (1246ms)",
+      "type": 3,
+      "api": "./js/xb6v.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://www.xb6v.com"
+    },
+    {
+      "key": "番茄短剧",
+      "name": "番茄短剧",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/XBPQ/番茄短剧.json"
+    },
+    {
+      "key": "八号影视",
+      "name": "八号影视",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/八号影视.json"
+    },
+    {
+      "key": "js_tuxiaobei",
+      "name": "[JS] tuxiaobei (1343ms)",
+      "type": 3,
+      "api": "./js/tuxiaobei.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.tuxiaobei.com"
+    },
+    {
+      "key": "兔小贝",
+      "name": "兔小贝",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/兔小贝.json"
+    },
+    {
+      "key": "小红",
+      "name": "小红",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/小红.json"
+    },
+    {
+      "key": "斗鱼直播",
+      "name": "斗鱼直播",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/斗鱼直播.json"
+    },
+    {
+      "key": "zz",
+      "name": "zz",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/json/zz.json"
+    },
+    {
+      "key": "js_金牌影视-DS",
+      "name": "[JS] 金牌影视-DS (1666ms)",
+      "type": 3,
+      "api": "./js/金牌影视-DS.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.sizhengxt.com"
+    },
+    {
+      "key": "js_荐片",
+      "name": "[JS] 荐片 (1972ms)",
+      "type": 3,
+      "api": "./js/荐片.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://api.ztcgi.com"
+    },
+    {
+      "key": "兔小贝2",
+      "name": "兔小贝2",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/兔小贝2.json"
+    },
+    {
+      "key": "飞快",
+      "name": "飞快",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/飞快.json"
     },
     {
       "key": "全网看",
@@ -571,18 +557,18 @@
       "ext": "./js/s/全网看.json"
     },
     {
-      "key": "api",
-      "name": "api",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/xiaosa/api.json"
-    },
-    {
       "key": "爱你短剧",
       "name": "爱你短剧",
       "type": 3,
       "api": "csp_XBPQ",
       "ext": "./js/s/爱你短剧.json"
+    },
+    {
+      "key": "api",
+      "name": "api",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/api.json"
     },
     {
       "key": "巴蜀影视",
@@ -592,8 +578,15 @@
       "ext": "./js/s/巴蜀影视.json"
     },
     {
+      "key": "桃子影视",
+      "name": "桃子影视",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/s/桃子影视.json"
+    },
+    {
       "key": "js_88看球",
-      "name": "[JS] 88看球 (14872ms)",
+      "name": "[JS] 88看球 (13847ms)",
       "type": 3,
       "api": "./js/xiaosa/js/88看球.js",
       "searchable": 1,
@@ -607,6 +600,13 @@
       "type": 3,
       "api": "csp_XBPQ",
       "ext": "./js/s/虎牙直播.json"
+    },
+    {
+      "key": "农民影视",
+      "name": "农民影视",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/xiaosa/XYQHiker/农民影视.json"
     }
   ],
   "parses": [
