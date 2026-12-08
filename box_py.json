@@ -1,5 +1,5 @@
 {
-  "spider": "./jar/custom_spider.jar",
+  "spider": "./jar/spider-woof.jar",
   "sites": [
     {
       "key": "py_Mang",
