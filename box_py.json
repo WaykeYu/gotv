@@ -1,5 +1,5 @@
 {
-  "spider": "./jar/pro.jar",
+  "spider": "./jar/custom_spider.jar",
   "sites": [
     {
       "key": "py_Mang",
