@@ -12,14 +12,13 @@ class Spider(Spider):
     def init(self, extend=""):
         self.site_url = "https://www.mvffm.net"
         self.home_url = "https://www.mvffm.net/home/"
-        self.headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/158.0.0.0 Safari/537.36"
-            ),
-            "Referer": "https://www.mvffm.net/",
-            "Origin": "https://www.mvffm.net",
+        self.user_agent = (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/158.0.0.0 Safari/537.36"
+        )
+        self.base_headers = {
+            "User-Agent": self.user_agent,
             "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
         }
         if extend:
@@ -29,18 +28,19 @@ class Spider(Spider):
                 parsed_base = re.match(r"^(https?://[^/]+)", self.home_url)
                 if parsed_base:
                     self.site_url = parsed_base.group(1)
-                    self.headers["Referer"] = f"{self.site_url}/"
-                    self.headers["Origin"] = self.site_url
+
+    def _build_headers(self, referer=None):
+        hdrs = dict(self.base_headers)
+        ref = referer or f"{self.site_url}/"
+        hdrs["Referer"] = ref
+        parsed_ref = urlparse(ref)
+        if parsed_ref.scheme and parsed_ref.netloc:
+            hdrs["Origin"] = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
+        return hdrs
 
     def _fetch_html(self, url, referer=None):
         try:
-            hdrs = dict(self.headers)
-            if referer:
-                hdrs["Referer"] = referer
-                parsed_ref = urlparse(referer)
-                if parsed_ref.scheme and parsed_ref.netloc:
-                    hdrs["Origin"] = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
-            res = self.fetch(url, headers=hdrs)
+            res = self.fetch(url, headers=self._build_headers(referer))
             if not res or not getattr(res, "text", None):
                 return ""
             return res.text
@@ -49,12 +49,10 @@ class Spider(Spider):
 
     def _check_m3u8_alive(self, m3u8_url, referer):
         try:
-            hdrs = dict(self.headers)
-            hdrs["Referer"] = referer
-            res = self.fetch(m3u8_url, headers=hdrs)
-            txt = getattr(res, "text", "") or ""
+            res = self.fetch(m3u8_url, headers=self._build_headers(referer))
+            txt = (getattr(res, "text", "") or "").lstrip()
             if res and getattr(res, "status_code", 200) == 200 and (
-                "#EXTM3U" in txt or ".ts" in txt or ".m3u8" in txt
+                txt.startswith("#EXTM3U") or "#EXT-X-STREAM-INF" in txt or "#EXTINF" in txt
             ):
                 return True
         except Exception:
@@ -66,7 +64,6 @@ class Spider(Spider):
             return ""
         cleaned = text.replace("\\/", "/")
 
-        # 1. 優先匹配 .m3u8（含 kuktxu.com 等直連 HLS）
         m3u8_match = re.search(
             r"""https?://[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*""",
             cleaned,
@@ -75,7 +72,6 @@ class Spider(Spider):
         if m3u8_match:
             return m3u8_match.group(0)
 
-        # 2. 其次匹配 .mp4
         mp4_match = re.search(
             r"""https?://[^\s"'<>\\]+\.mp4[^\s"'<>\\]*""",
             cleaned,
@@ -84,7 +80,6 @@ class Spider(Spider):
         if mp4_match:
             return mp4_match.group(0)
 
-        # 3. 若出現 /hls/.../plist0.ts 等切片路徑，嘗試推導同目錄 .m3u8
         ts_match = re.search(
             r"""https?://[^\s"'<>\\]+/hls/[^\s"'<>\\]+/[^/"'<>\\]+\.ts(?:\?[^\s"'<>\\]*)?""",
             cleaned,
@@ -101,6 +96,16 @@ class Spider(Spider):
 
         return ""
 
+    @staticmethod
+    def _pick_img_src(img, base_url):
+        if not img:
+            return ""
+        for attr in ("data-src", "data-lazy-src", "data-original", "src"):
+            val = (img.get(attr) or "").strip()
+            if val and not val.startswith("data:image"):
+                return urljoin(base_url, val)
+        return ""
+
     def _parse_cards(self, html, base_url=None):
         videos = []
         if not html:
@@ -110,9 +115,7 @@ class Spider(Spider):
 
         items = soup.select(
             "#archive-content .item, .module .content .items .item, .result-item article, .items .item"
-        )
-        if not items:
-            items = soup.select(".poster")
+        ) or soup.select(".poster")
 
         seen = set()
         for item in items:
@@ -128,45 +131,27 @@ class Spider(Spider):
                 continue
 
             img = (poster.select_one("img") if poster else None) or item.select_one("img")
-            title = ""
-            pic = ""
-            if img:
-                title = (img.get("alt") or "").strip()
-                pic = (
-                    img.get("data-src")
-                    or img.get("data-lazy-src")
-                    or img.get("data-original")
-                    or img.get("src")
-                    or ""
-                ).strip()
-                if pic:
-                    pic = urljoin(ref_base, pic)
+            title = ((img.get("alt") or "").strip() if img else "")
+            pic = self._pick_img_src(img, ref_base)
 
             if not title:
                 title_el = item.select_one(".data h3 a, .data h3, .title a, h3 a, h2 a")
                 if title_el:
                     title = title_el.get_text(" ", strip=True)
 
-            upinfo_el = (poster.select_one(".upinfo") if poster else None) or item.select_one(".upinfo")
-            update_el = (poster.select_one(".update") if poster else None) or item.select_one(".update")
-            quality_el = (poster.select_one(".mepo .quality, .quality") if poster else None) or item.select_one(".quality")
-            rating_el = (poster.select_one(".rating") if poster else None) or item.select_one(".rating")
-
-            upinfo_txt = upinfo_el.get_text(" ", strip=True) if upinfo_el else ""
-            update_txt = update_el.get_text(" ", strip=True) if update_el else ""
-            quality_txt = quality_el.get_text(" ", strip=True) if quality_el else ""
-            rating_txt = rating_el.get_text(" ", strip=True) if rating_el else ""
+            upinfo_txt = ((poster.select_one(".upinfo") if poster else None) or item.select_one(".upinfo") or soup).get_text(" ", strip=True) if ((poster and poster.select_one(".upinfo")) or item.select_one(".upinfo")) else ""
+            update_txt = ((poster.select_one(".update") if poster else None) or item.select_one(".update")).get_text(" ", strip=True) if ((poster and poster.select_one(".update")) or item.select_one(".update")) else ""
+            quality_txt = ((poster.select_one(".mepo .quality, .quality") if poster else None) or item.select_one(".quality")).get_text(" ", strip=True) if ((poster and poster.select_one(".mepo .quality, .quality")) or item.select_one(".quality")) else ""
+            rating_txt = ((poster.select_one(".rating") if poster else None) or item.select_one(".rating")).get_text(" ", strip=True) if ((poster and poster.select_one(".rating")) or item.select_one(".rating")) else ""
 
             remarks_parts = []
-            if upinfo_txt:
-                remarks_parts.append(upinfo_txt)
-            elif quality_txt:
-                remarks_parts.append(quality_txt)
-            if update_txt and update_txt != upinfo_txt:
+            main_tag = upinfo_txt or quality_txt
+            if main_tag:
+                remarks_parts.append(main_tag)
+            if update_txt and update_txt != main_tag:
                 remarks_parts.append(update_txt)
             if rating_txt:
                 remarks_parts.append(rating_txt if rating_txt.startswith("★") else f"★{rating_txt}")
-            remarks = " / ".join(remarks_parts)
 
             if title and vod_url:
                 seen.add(vod_url)
@@ -174,7 +159,7 @@ class Spider(Spider):
                     "vod_id": vod_url,
                     "vod_name": title,
                     "vod_pic": pic,
-                    "vod_remarks": remarks,
+                    "vod_remarks": " / ".join(remarks_parts),
                 })
 
         return videos
@@ -280,30 +265,25 @@ class Spider(Spider):
             ]
             for sel in nav_selectors:
                 for a in soup.select(sel):
-                    txt = a.get_text(" ", strip=True)
-                    href = (a.get("href") or "").strip()
-                    if txt and href:
-                        add_class(txt, href)
+                    add_class(a.get_text(" ", strip=True), (a.get("href") or "").strip())
 
         drama_filters = self._build_drama_filters()
-        filters_dict = {}
-        for c in classes:
-            if "/drama" in c["type_id"] or "korffm.net" in c["type_id"]:
-                filters_dict[c["type_id"]] = drama_filters
-            else:
-                filters_dict[c["type_id"]] = [
-                    {
-                        "key": "orderby",
-                        "name": "排序",
-                        "value": [
-                            {"n": "預設", "v": ""},
-                            {"n": "最新更新", "v": "modified"},
-                            {"n": "總人氣", "v": "view"},
-                            {"n": "按評分", "v": "rating"},
-                        ],
-                    }
-                ]
-
+        default_filters = [
+            {
+                "key": "orderby",
+                "name": "排序",
+                "value": [
+                    {"n": "預設", "v": ""},
+                    {"n": "最新更新", "v": "modified"},
+                    {"n": "總人氣", "v": "view"},
+                    {"n": "按評分", "v": "rating"},
+                ],
+            }
+        ]
+        filters_dict = {
+            c["type_id"]: (drama_filters if ("/drama" in c["type_id"] or "korffm.net" in c["type_id"]) else default_filters)
+            for c in classes
+        }
         return classes, filters_dict
 
     def homeContent(self, filter):
@@ -317,13 +297,14 @@ class Spider(Spider):
         return {"list": self._parse_cards(html, self.home_url)[:24]}
 
     def categoryContent(self, tid, pg, filter, extend):
-        page = int(pg) if str(pg).isdigit() else 1
+        page = int(pg) if str(pg).isdigit() and int(pg) > 0 else 1
         ext_map = extend if isinstance(extend, dict) else {}
 
         parsed = urlparse(tid)
-        qs_dict = {}
-        for k, v_list in parse_qs(parsed.query, keep_blank_values=True).items():
-            qs_dict[k] = v_list[0] if v_list else ""
+        qs_dict = {
+            k: (v_list[0] if v_list else "")
+            for k, v_list in parse_qs(parsed.query, keep_blank_values=True).items()
+        }
 
         has_filter_change = False
         for key in ("tvtype", "region", "dtyear", "orderby"):
@@ -344,11 +325,7 @@ class Spider(Spider):
         if page > 1:
             target_path = f"{target_path.rstrip('/')}/page/{page}/"
 
-        target_url = parsed._replace(
-            path=target_path,
-            query=urlencode(qs_dict),
-        ).geturl()
-
+        target_url = parsed._replace(path=target_path, query=urlencode(qs_dict)).geturl()
         html = self._fetch_html(target_url, referer=tid)
         videos = self._parse_cards(html, target_url)
 
@@ -373,10 +350,6 @@ class Spider(Spider):
         desc = ""
         year = ""
         area = ""
-        remarks = ""
-        actor = ""
-        director = ""
-        type_name = ""
         play_from_list = []
         play_url_list = []
 
@@ -385,15 +358,7 @@ class Spider(Spider):
             title = h1.get_text(" ", strip=True) if h1 else (soup.title.get_text(" ", strip=True) if soup.title else "")
 
             poster_img = soup.select_one(".sheader .poster img, .poster img")
-            if poster_img:
-                pic = (
-                    poster_img.get("data-src")
-                    or poster_img.get("data-lazy-src")
-                    or poster_img.get("src")
-                    or ""
-                ).strip()
-                if pic:
-                    pic = urljoin(vod_url, pic)
+            pic = self._pick_img_src(poster_img, vod_url)
 
             desc_el = soup.select_one("#info .wp-content p, .wp-content p, meta[name='description']")
             if desc_el:
@@ -409,19 +374,23 @@ class Spider(Spider):
             if country_el:
                 area = country_el.get_text(" ", strip=True)
 
-            episodes = soup.select("#seasons .se-c .se-a ul.episodios li")
-            if episodes:
-                ep_items = []
-                for idx, li in enumerate(episodes, 1):
-                    ep_a = li.select_one(".episodiotitle a[href]") or li.select_one("a[href]")
-                    if not ep_a:
-                        continue
-                    ep_href = urljoin(vod_url, ep_a.get("href", "").strip())
-                    ep_name = ep_a.get_text(" ", strip=True) or f"第{idx}集"
-                    ep_items.append(f"{ep_name}${ep_href}")
-                if ep_items:
-                    play_from_list.append("預設線路")
-                    play_url_list.append("#".join(ep_items))
+            seasons = soup.select("#seasons .se-c")
+            if seasons:
+                for s_idx, sec in enumerate(seasons, 1):
+                    episodes = sec.select(".se-a ul.episodios li")
+                    ep_items = []
+                    for idx, li in enumerate(episodes, 1):
+                        ep_a = li.select_one(".episodiotitle a[href]") or li.select_one("a[href]")
+                        if not ep_a:
+                            continue
+                        ep_href = urljoin(vod_url, ep_a.get("href", "").strip())
+                        ep_name = ep_a.get_text(" ", strip=True) or f"第{idx}集"
+                        ep_items.append(f"{ep_name}${ep_href}")
+                    if ep_items:
+                        s_title_el = sec.select_one(".se-q .se-t, .se-t")
+                        s_label = s_title_el.get_text(" ", strip=True) if s_title_el else f"季/線路{s_idx}"
+                        play_from_list.append(s_label)
+                        play_url_list.append("#".join(ep_items))
 
             if not play_url_list:
                 player_options = soup.select(".dooplay_player .options ul li[data-post], .dooplay_player .options ul li")
@@ -448,12 +417,12 @@ class Spider(Spider):
             "vod_id": vod_url,
             "vod_name": title or "未知片名",
             "vod_pic": pic,
-            "type_name": type_name,
+            "type_name": "",
             "vod_year": year,
             "vod_area": area,
-            "vod_remarks": remarks,
-            "vod_actor": actor,
-            "vod_director": director,
+            "vod_remarks": "",
+            "vod_actor": "",
+            "vod_director": "",
             "vod_content": desc,
             "vod_play_from": "$$$".join(play_from_list),
             "vod_play_url": "$$$".join(play_url_list),
@@ -461,11 +430,12 @@ class Spider(Spider):
         return {"list": [vod]}
 
     def searchContent(self, key, quick, pg="1"):
-        page = int(pg) if str(pg).isdigit() else 1
-        if page == 1:
-            search_url = f"{self.site_url}/?s={quote(key)}"
-        else:
-            search_url = f"{self.site_url}/page/{page}/?s={quote(key)}"
+        page = int(pg) if str(pg).isdigit() and int(pg) > 0 else 1
+        search_url = (
+            f"{self.site_url}/?s={quote(key)}"
+            if page == 1
+            else f"{self.site_url}/page/{page}/?s={quote(key)}"
+        )
         html = self._fetch_html(search_url)
         return {
             "list": self._parse_cards(html, search_url),
@@ -475,16 +445,10 @@ class Spider(Spider):
     def playerContent(self, flag, id, vipFlags):
         target_url = (id or "").strip()
         if not target_url:
-            return {
-                "parse": 0,
-                "url": "",
-            }
+            return {"parse": 0, "url": ""}
 
-        headers = {
-            "User-Agent": self.headers["User-Agent"],
-            "Referer": "https://www.mvffm.net/",
-            "Origin": "https://www.mvffm.net",
-        }
+        ref_url = f"{self.site_url}/"
+        headers = self._build_headers(ref_url)
 
         if re.search(r"\.(m3u8|mp4)(\?|$)", target_url, re.I):
             return {
@@ -494,8 +458,8 @@ class Spider(Spider):
             }
 
         try:
-            html = self._fetch_html(target_url, referer="https://www.mvffm.net/")
-            stream_url = self._extract_stream_url(html, "https://www.mvffm.net/")
+            html = self._fetch_html(target_url, referer=ref_url)
+            stream_url = self._extract_stream_url(html, target_url)
             if stream_url:
                 is_direct = bool(re.search(r"\.(m3u8|mp4)(\?|$)", stream_url, re.I))
                 return {
