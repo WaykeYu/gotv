@@ -1,12 +1,12 @@
 # 🕷️ 影音網站爬蟲有效性檢測與配置生成報告
 
-> **檢測時間**：`2026-12-08 03:39:07`  
+> **檢測時間**：`2026-12-08 04:00:48`  
 
 > **總檢測項目**：298 ｜ ✅ 有效可用：**295** ｜ ⏳ 首日觀察：**3** ｜ ❌ 連續兩天失效已隔離：**0**
 
 ### 📦 設定檔匯總
 
-- 📺 **Python 一般類**：[`box_py.json`](./box_py.json) (共 **82** 筆)
+- 📺 **Python 一般類**：[`box_py.json`](./box_py.json) (共 **81** 筆)
 - 🔞 **Python 成人類**：[`fun_py.json`](./fun_py.json) (共 **32** 筆)
 - 📺 **JS/JSON 一般類**：[`box_js.json`](./box_js.json) (共 **76** 筆)
 - 🔞 **JS/JSON 成人類**：[`fun_js.json`](./fun_js.json) (共 **9** 筆)
@@ -17,301 +17,301 @@
 
 | 類型 | 副檔 | 名稱 / 相對路徑 | 狀態 | 耗時 (ms) | 分類 | 檢測資訊 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- |
-| Collect | `json` | `collect/玉兔資源<18+>.json` | ⏳ 觀察中(首日失效) | 241580 | 🎬 一般 | 無效或連線超時 (已測 3 個候選網址) ➔ 今日已記錄首次失效 (2026-12-08)，明日仍失效才移入 NG |
-| Collect | `json` | `collect/老色P資源<18+>.json` | ⏳ 觀察中(首日失效) | 241890 | 🎬 一般 | 無效或連線超時 (已測 3 個候選網址) ➔ 今日已記錄首次失效 (2026-12-08)，明日仍失效才移入 NG |
-| Collect | `json` | `collect/百度云资源.json` | ⚠️ 站點存活(載入受限) | 118 | 🎬 一般 | https://api.apibdzy.com/api.php/provide/vod (HTTP 403 (WAF/受限)) |
-| Collect | `json` | `collect/艾旦資源.json` | ⚠️ 站點存活(載入受限) | 154 | 🎬 一般 | https://www.lovedan.net/api.php/provide/vod/ (HTTP 403 (WAF/受限)) |
-| Collect | `json` | `collect/黃色倉庫<18+>.json` | ✅ 正常 | 132 | 🔞 成人 | https://hsckzy888.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/极速资源.json` | ✅ 正常 | 162 | 🎬 一般 | https://jszyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/光速资源.json` | ✅ 正常 | 187 | 🎬 一般 | https://api.guangsuapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/越南资源<18+>.json` | ✅ 正常 | 215 | 🔞 成人 | https://api.vnzyz.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/豆豆资源站<18+>.json` | ✅ 正常 | 229 | 🔞 成人 | https://api.douapi.cc/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/免费资源站<18+>.json` | ✅ 正常 | 230 | 🔞 成人 | https://yuanlib.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/无尽資源.json` | ✅ 正常 | 236 | 🎬 一般 | https://api.wujinapi.net/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/火速资源站<18+>.json` | ✅ 正常 | 236 | 🔞 成人 | https://api.huosuapi.cc/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/芒果资源.json` | ✅ 正常 | 237 | 🎬 一般 | https://caiji.mgzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/鸭鸭资源.json` | ✅ 正常 | 244 | 🎬 一般 | https://cj.yayazy.net/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/jkun資源<18+>.json` | ✅ 正常 | 250 | 🔞 成人 | https://jkunzyapi.com/api.php/provide/vod (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/虎牙资源.json` | ✅ 正常 | 251 | 🎬 一般 | https://www.huyaapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/天涯资源.json` | ✅ 正常 | 254 | 🎬 一般 | https://tyyszyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/黃色AV资源<18+>.json` | ✅ 正常 | 258 | 🔞 成人 | https://www.pgxdy.com/api/json.php (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/ikun.json` | ✅ 正常 | 276 | 🎬 一般 | https://ikunzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/淫水機资源<18+>.json` | ✅ 正常 | 279 | 🔞 成人 | https://www.xrbsp.com/api/json.php (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/ck資源<18+>.json` | ✅ 正常 | 284 | 🔞 成人 | https://ckzy.me/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/红楼资源网<18+>.json` | ✅ 正常 | 289 | 🔞 成人 | https://www.hlzy.my/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/西瓜資源.json` | ✅ 正常 | 292 | 🎬 一般 | https://caiji.xgzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/豪华资源.json` | ✅ 正常 | 308 | 🎬 一般 | https://hhzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/索尼.json` | ✅ 正常 | 319 | 🎬 一般 | https://suoniapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/115資源<18+>.json` | ✅ 正常 | 348 | 🔞 成人 | https://155api.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/森林資源<18+>.json` | ✅ 正常 | 349 | 🔞 成人 | https://slapibf.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/快车资源.json` | ✅ 正常 | 350 | 🎬 一般 | https://caiji.kuaichezy.org/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/小鸡资源<18+>.json` | ✅ 正常 | 353 | 🔞 成人 | https://api.xiaojizy.live/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/香x兒资源<18+>.json` | ✅ 正常 | 356 | 🔞 成人 | https://www.gdlsp.com/api/json.php (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/金鹰資源.json` | ✅ 正常 | 358 | 🎬 一般 | https://jyzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/小雞資源.json` | ✅ 正常 | 361 | 🎬 一般 | https://api.xjzyapi.com/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/ok资源.json` | ✅ 正常 | 365 | 🎬 一般 | https://api.okzyw.net/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/红牛资源.json` | ✅ 正常 | 374 | 🎬 一般 | http://hongniuzy2.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/樱花資源.json` | ✅ 正常 | 385 | 🎬 一般 | https://m3u8.apiyhzy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/嘿嘿资源<18+>.json` | ✅ 正常 | 392 | 🔞 成人 | https://api.heiapi.cc/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/新极品资源.json` | ✅ 正常 | 398 | 🎬 一般 | https://jipinvip1.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/牛牛資源.json` | ✅ 正常 | 418 | 🎬 一般 | https://api.niuniuzy.me/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/大奶子資源<18+>.json` | ✅ 正常 | 431 | 🔞 成人 | https://apidanaizi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/色猫资源<18+>.json` | ✅ 正常 | 450 | 🔞 成人 | https://caiji.semaozy.net/inc/apijson_vod.php (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/新极品资源<18+>.json` | ✅ 正常 | 489 | 🔞 成人 | https://jipinvip1.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/奶香香資源<18+>.json` | ✅ 正常 | 499 | 🔞 成人 | https://naixxzy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/新浪資源.json` | ✅ 正常 | 510 | 🎬 一般 | https://api.xinlangapi.com/xinlangapi.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/乐播<18+>.json` | ✅ 正常 | 510 | 🔞 成人 | https://lbapi9.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/暴風資源.json` | ✅ 正常 | 532 | 🎬 一般 | https://bfzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/厂长資源.json` | ✅ 正常 | 590 | 🎬 一般 | https://api.changzhang.tv/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/精品98<18+>.json` | ✅ 正常 | 637 | 🔞 成人 | https://jp98.vip/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/杏吧资源站<18+>.json` | ✅ 正常 | 648 | 🔞 成人 | https://sex8zy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/优质資源.json` | ✅ 正常 | 662 | 🎬 一般 | https://api.yyzy-tv.vip/inc/apijson.php (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/美少女资源<18+>.json` | ✅ 正常 | 667 | 🔞 成人 | https://www.msnii.com/api/json.php (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/魔都资源.json` | ✅ 正常 | 672 | 🎬 一般 | https://www.mdzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/星夜资源<18+>.json` | ✅ 正常 | 726 | 🔞 成人 | https://xyezy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/速播資源.json` | ✅ 正常 | 726 | 🎬 一般 | https://subocaiji.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/猫眼资源.json` | ✅ 正常 | 776 | 🎬 一般 | https://api.maoyanapi.top/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/最大资源.json` | ✅ 正常 | 784 | 🎬 一般 | https://api.zuidapi.com/api.php/provide/vod/from/zuidam3u8/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/番号<18+>.json` | ✅ 正常 | 789 | 🔞 成人 | https://fhapi9.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/量子資源.json` | ✅ 正常 | 804 | 🎬 一般 | https://cj.lziapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/百花资源<18+>.json` | ✅ 正常 | 808 | 🔞 成人 | https://bhziyuan.com/api.php/provide/vod (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/精品资源站<18+>.json` | ✅ 正常 | 818 | 🔞 成人 | https://www.jingpinx.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/souav<18+>.json` | ✅ 正常 | 824 | 🔞 成人 | https://www.jingpinx.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/桃花資源<18+>.json` | ✅ 正常 | 884 | 🔞 成人 | https://thzy1.me/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/辣椒資源<18+>.json` | ✅ 正常 | 889 | 🔞 成人 | https://apilj.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/奥斯卡资源<18+>.json` | ✅ 正常 | 897 | 🔞 成人 | https://aosikazy1.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/母鸡资源.json` | ✅ 正常 | 917 | 🎬 一般 | https://mujiziyuan00.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/番茄資源<18+>.json` | ✅ 正常 | 931 | 🔞 成人 | https://fqzy.me/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/大地资源<18+>.json` | ✅ 正常 | 949 | 🔞 成人 | https://dadiapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/鲨鱼资源<18+>.json` | ✅ 正常 | 1016 | 🔞 成人 | https://shayuapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/非凡資源.json` | ✅ 正常 | 1020 | 🎬 一般 | https://liuyan.ffzy3.tv/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/吉吉资源.json` | ✅ 正常 | 1217 | 🎬 一般 | https://caiji.jjzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/巨量资源.json` | ✅ 正常 | 1334 | 🎬 一般 | https://api.juliang.live/api/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/创享資源.json` | ✅ 正常 | 1354 | 🎬 一般 | https://ys.cxkjg.cn/api/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/360.json` | ✅ 正常 | 1393 | 🎬 一般 | https://360zy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/爱奇艺資源.json` | ✅ 正常 | 1586 | 🎬 一般 | https://www.iqiyizyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| Collect | `json` | `collect/黑料资源站<18+>.json` | ✅ 正常 | 2098 | 🔞 成人 | https://www.heiliaozyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
-| JS | `js` | `js/lx-music.js` | ⏳ 觀察中(首日失效) | 2998 | 🎬 一般 | 無效或連線超時 (已測 1 個候選網址) ➔ 今日已記錄首次失效 (2026-12-08)，明日仍失效才移入 NG |
-| JS | `js` | `js/欧乐影院.js` | ⚠️ 站點存活(載入受限) | 51 | 🔞 成人 | https://www.oleol.com (HTTP 403) |
-| JS | `js` | `js/楓林追劇.js` | ⚠️ 站點存活(載入受限) | 77 | 🎬 一般 | https://imaple.tv (HTTP 403) |
-| JS | `js` | `js/imaple.js` | ⚠️ 站點存活(載入受限) | 88 | 🎬 一般 | https://imaple.tv (HTTP 403) |
-| JS | `json` | `js/xiaosa/XBPQ/面包影视.json` | ⚠️ 站點存活(載入受限) | 93 | 🎬 一般 | https://v.aiwule.com/vodshow/{cateId}-{area}-{by}-{class}-{lang}-{letter}---{catePg}---{year}.html (HTTP 403) |
-| JS | `json` | `js/xiaosa/json/lb.json` | ⚠️ 站點存活(載入受限) | 95 | 🎬 一般 | http://www.labi88.sbs (HTTP 403) |
-| JS | `js` | `js/海龟.js` | ⚠️ 站點存活(載入受限) | 98 | 🎬 一般 | https://www.haigui.tv (HTTP 403) |
-| JS | `json` | `js/ss/pronlulu.json` | ⚠️ 站點存活(載入受限) | 106 | 🔞 成人 | https://www.pornlulu.com (HTTP 403) |
-| JS | `js` | `js/xiaosa/js/人人电影网.js` | ⚠️ 站點存活(載入受限) | 132 | 🎬 一般 | https://www.rrdynb.com (HTTP 403) |
-| JS | `js` | `js/注视影视.js` | ⚠️ 站點存活(載入受限) | 136 | 🔞 成人 | https://gaze.run (HTTP 403) |
-| JS | `js` | `js/rrdyw.js` | ⚠️ 站點存活(載入受限) | 146 | 🎬 一般 | https://www.rrdynb.com (HTTP 403) |
-| JS | `json` | `js/s/面包_v2.json` | ⚠️ 站點存活(載入受限) | 161 | 🎬 一般 | https://v.aiwule.com (HTTP 403) |
-| JS | `json` | `js/xiaosa/json/玩偶.json` | ⚠️ 站點存活(載入受限) | 211 | 🎬 一般 | https://www.wogg.lol (HTTP 403) |
-| JS | `json` | `js/s/尼玛影视.json` | ⚠️ 站點存活(載入受限) | 221 | 🎬 一般 | http://nm.xxxc137.top/vodshow/{cateId}-{area}--{class}-----{catePg}---{year}.html (HTTP 403) |
-| JS | `js` | `js/555影视.js` | ⚠️ 站點存活(載入受限) | 234 | 🎬 一般 | https://www.55i5m2t9p6.shop (HTTP 403) |
-| JS | `js` | `js/xzys.js` | ⚠️ 站點存活(載入受限) | 385 | 🎬 一般 | https://xzys.fun (HTTP 403) |
-| JS | `json` | `js/xiaosa/json/wogg.json` | ⚠️ 站點存活(載入受限) | 397 | 🎬 一般 | http://www.wogg.lol (HTTP 403) |
-| JS | `json` | `js/xiaosa/json/蜡笔.json` | ⚠️ 站點存活(載入受限) | 397 | 🎬 一般 | https://www.labi88.sbs (HTTP 403) |
-| JS | `json` | `js/s/泥巴影视.json` | ⚠️ 站點存活(載入受限) | 433 | 🎬 一般 | https://www.niuxiongdi.com/nivodshow/{cateId}--{by}------{catePg}---.html (HTTP 403) |
-| JS | `json` | `js/s/可可影视1.json` | ⚠️ 站點存活(載入受限) | 467 | 🎬 一般 | https://www.kmxibanyayu.com/vs/{cateId}-{area}--{class}-----{catePg}---{year}.html (WAF 阻斷 (站點存活)) |
-| JS | `json` | `js/xiaosa/json/多多.json` | ⚠️ 站點存活(載入受限) | 484 | 🎬 一般 | https://tv.yydsys.top (HTTP 403) |
-| JS | `json` | `js/xiaosa/json/yyds.json` | ⚠️ 站點存活(載入受限) | 490 | 🎬 一般 | https://tv.yydsys.top (HTTP 403) |
-| JS | `js` | `js/aipanso.js` | ⚠️ 站點存活(載入受限) | 600 | 🎬 一般 | https://aipanso.com (HTTP 403) |
-| JS | `js` | `js/嘀嗒影视.js` | ⚠️ 站點存活(載入受限) | 627 | 🔞 成人 | https://www.didahd.pro (HTTP 403) |
-| JS | `js` | `js/ddys.js` | ⚠️ 站點存活(載入受限) | 658 | 🎬 一般 | https://ddys.wiki (HTTP 403) |
-| JS | `json` | `js/s/玩偶哥哥.json` | ⚠️ 站點存活(載入受限) | 667 | 🎬 一般 | https://www.wogg.net (HTTP 403) |
-| JS | `js` | `js/index.config.js` | ⚠️ 站點存活(載入受限) | 757 | 🎬 一般 | https://sub.ottiptv.cc/bililive.m3u (HTTP 403) |
-| JS | `json` | `js/xiaosa/XBPQ/养生堂.json` | ⚠️ 站點存活(載入受限) | 1025 | 🎬 一般 | https://pc.api.btime.com/btimeweb/infoFlow (HTTP 403) |
-| JS | `js` | `js/ss/xp天堂.js` | ⚠️ 站點存活(載入受限) | 1237 | 🔞 成人 | https://attack.bjidvlyog.com (HTTP 403) |
-| JS | `json` | `js/s/养生堂.json` | ⚠️ 站點存活(載入受限) | 1254 | 🎬 一般 | https://pc.api.btime.com/btimeweb/infoFlow (HTTP 403) |
-| JS | `json` | `js/xiaosa/XBPQ/番茄短剧.json` | ⚠️ 站點存活(載入受限) | 1304 | 🎬 一般 | https://www.dzwhs.com/zwhstp/5.html (HTTP 403) |
-| JS | `json` | `js/xiaosa/json/zz.json` | ⚠️ 站點存活(載入受限) | 1651 | 🎬 一般 | https://www.mihdr.top (WAF 阻斷 (站點存活)) |
-| JS | `js` | `js/金牌影视-DS.js` | ⚠️ 站點存活(載入受限) | 1666 | 🎬 一般 | https://www.sizhengxt.com (HTTP 403) |
-| JS | `json` | `js/s/全网看.json` | ⚠️ 站點存活(載入受限) | 2391 | 🎬 一般 | https://www.qkw1.com/qkwshow/{cateId}-{area}--{class}-----{catePg}---{year}.html (WAF 阻斷 (站點存活)) |
-| JS | `json` | `js/s/爱你短剧.json` | ⚠️ 站點存活(載入受限) | 2541 | 🎬 一般 | https://ainidj.com (HTTP 403) |
-| JS | `json` | `js/xiaosa/api.json` | ⚠️ 站點存活(載入受限) | 3296 | 🎬 一般 | http://v.rbotv.cn (WAF 阻斷 (站點存活)) |
-| JS | `json` | `js/s/巴蜀影视.json` | ⚠️ 站點存活(載入受限) | 3959 | 🎬 一般 | http://www.jsjiyuan.com/t/{cateId}-{catePg}.html (WAF 阻斷 (站點存活)) |
-| JS | `json` | `js/s/桃子影视.json` | ⚠️ 站點存活(載入受限) | 5130 | 🎬 一般 | http://www.mpfpj.com/vodshow/{cateId}-{area}--{class}-----{catePg}---{year}.html (WAF 阻斷 (站點存活)) |
-| JS | `json` | `js/xiaosa/json/至臻.json` | ⚠️ 站點存活(載入受限) | 38785 | 🎬 一般 | https://www.mihdr.top (WAF 阻斷 (站點存活)) |
-| JS | `json` | `js/xiaosa/XBPQ/哆啦新番社.json` | ✅ 正常 | 75 | 🎬 一般 | https://dora.xiaoxinbk.com (HTTP 200) |
+| Collect | `json` | `collect/玉兔資源<18+>.json` | ⏳ 觀察中(首日失效) | 241528 | 🎬 一般 | 無效或連線超時 (已測 3 個候選網址) ➔ 今日已記錄首次失效 (2026-12-08)，明日仍失效才移入 NG |
+| Collect | `json` | `collect/老色P資源<18+>.json` | ⏳ 觀察中(首日失效) | 241831 | 🎬 一般 | 無效或連線超時 (已測 3 個候選網址) ➔ 今日已記錄首次失效 (2026-12-08)，明日仍失效才移入 NG |
+| Collect | `json` | `collect/百度云资源.json` | ⚠️ 站點存活(載入受限) | 79 | 🎬 一般 | https://api.apibdzy.com/api.php/provide/vod (HTTP 403 (WAF/受限)) |
+| Collect | `json` | `collect/艾旦資源.json` | ⚠️ 站點存活(載入受限) | 99 | 🎬 一般 | https://www.lovedan.net/api.php/provide/vod/ (HTTP 403 (WAF/受限)) |
+| Collect | `json` | `collect/黃色倉庫<18+>.json` | ⚠️ 站點存活(載入受限) | 145 | 🔞 成人 | https://hsckzy888.com/api.php/provide/vod/ (HTTP 523 (WAF/受限)) |
+| Collect | `json` | `collect/最大资源.json` | ✅ 正常 | 49 | 🎬 一般 | https://api.zuidapi.com/api.php/provide/vod/from/zuidam3u8/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/虎牙资源.json` | ✅ 正常 | 84 | 🎬 一般 | https://www.huyaapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/索尼.json` | ✅ 正常 | 87 | 🎬 一般 | https://suoniapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/jkun資源<18+>.json` | ✅ 正常 | 97 | 🔞 成人 | https://jkunzyapi.com/api.php/provide/vod (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/115資源<18+>.json` | ✅ 正常 | 99 | 🔞 成人 | https://155api.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/金鹰資源.json` | ✅ 正常 | 112 | 🎬 一般 | https://jyzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/光速资源.json` | ✅ 正常 | 139 | 🎬 一般 | https://api.guangsuapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/极速资源.json` | ✅ 正常 | 155 | 🎬 一般 | https://jszyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/免费资源站<18+>.json` | ✅ 正常 | 174 | 🔞 成人 | https://yuanlib.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/ck資源<18+>.json` | ✅ 正常 | 174 | 🔞 成人 | https://ckzy.me/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/牛牛資源.json` | ✅ 正常 | 177 | 🎬 一般 | https://api.niuniuzy.me/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/火速资源站<18+>.json` | ✅ 正常 | 177 | 🔞 成人 | https://api.huosuapi.cc/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/ikun.json` | ✅ 正常 | 190 | 🎬 一般 | https://ikunzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/越南资源<18+>.json` | ✅ 正常 | 191 | 🔞 成人 | https://api.vnzyz.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/无尽資源.json` | ✅ 正常 | 204 | 🎬 一般 | https://api.wujinapi.net/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/芒果资源.json` | ✅ 正常 | 207 | 🎬 一般 | https://caiji.mgzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/天涯资源.json` | ✅ 正常 | 209 | 🎬 一般 | https://tyyszyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/鸭鸭资源.json` | ✅ 正常 | 209 | 🎬 一般 | https://cj.yayazy.net/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/黃色AV资源<18+>.json` | ✅ 正常 | 212 | 🔞 成人 | https://www.pgxdy.com/api/json.php (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/ok资源.json` | ✅ 正常 | 224 | 🎬 一般 | https://api.okzyw.net/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/快车资源.json` | ✅ 正常 | 240 | 🎬 一般 | https://caiji.kuaichezy.org/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/香x兒资源<18+>.json` | ✅ 正常 | 244 | 🔞 成人 | https://www.gdlsp.com/api/json.php (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/红楼资源网<18+>.json` | ✅ 正常 | 246 | 🔞 成人 | https://www.hlzy.my/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/红牛资源.json` | ✅ 正常 | 247 | 🎬 一般 | http://hongniuzy2.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/豪华资源.json` | ✅ 正常 | 254 | 🎬 一般 | https://hhzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/新浪資源.json` | ✅ 正常 | 263 | 🎬 一般 | https://api.xinlangapi.com/xinlangapi.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/淫水機资源<18+>.json` | ✅ 正常 | 276 | 🔞 成人 | https://www.xrbsp.com/api/json.php (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/森林資源<18+>.json` | ✅ 正常 | 299 | 🔞 成人 | https://slapibf.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/豆豆资源站<18+>.json` | ✅ 正常 | 324 | 🔞 成人 | https://api.douapi.cc/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/奥斯卡资源<18+>.json` | ✅ 正常 | 326 | 🔞 成人 | https://aosikazy1.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/西瓜資源.json` | ✅ 正常 | 327 | 🎬 一般 | https://caiji.xgzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/优质資源.json` | ✅ 正常 | 348 | 🎬 一般 | https://api.yyzy-tv.vip/inc/apijson.php (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/色猫资源<18+>.json` | ✅ 正常 | 374 | 🔞 成人 | https://caiji.semaozy.net/inc/apijson_vod.php (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/小鸡资源<18+>.json` | ✅ 正常 | 376 | 🔞 成人 | https://api.xiaojizy.live/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/魔都资源.json` | ✅ 正常 | 378 | 🎬 一般 | https://www.mdzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/新极品资源.json` | ✅ 正常 | 405 | 🎬 一般 | https://jipinvip1.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/暴風資源.json` | ✅ 正常 | 428 | 🎬 一般 | https://bfzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/嘿嘿资源<18+>.json` | ✅ 正常 | 430 | 🔞 成人 | https://api.heiapi.cc/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/杏吧资源站<18+>.json` | ✅ 正常 | 433 | 🔞 成人 | https://sex8zy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/厂长資源.json` | ✅ 正常 | 436 | 🎬 一般 | https://api.changzhang.tv/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/樱花資源.json` | ✅ 正常 | 452 | 🎬 一般 | https://m3u8.apiyhzy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/大奶子資源<18+>.json` | ✅ 正常 | 462 | 🔞 成人 | https://apidanaizi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/小雞資源.json` | ✅ 正常 | 492 | 🎬 一般 | https://api.xjzyapi.com/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/新极品资源<18+>.json` | ✅ 正常 | 532 | 🔞 成人 | https://jipinvip1.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/美少女资源<18+>.json` | ✅ 正常 | 570 | 🔞 成人 | https://www.msnii.com/api/json.php (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/速播資源.json` | ✅ 正常 | 578 | 🎬 一般 | https://subocaiji.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/星夜资源<18+>.json` | ✅ 正常 | 584 | 🔞 成人 | https://xyezy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/猫眼资源.json` | ✅ 正常 | 645 | 🎬 一般 | https://api.maoyanapi.top/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/黑料资源站<18+>.json` | ✅ 正常 | 645 | 🔞 成人 | https://www.heiliaozyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/百花资源<18+>.json` | ✅ 正常 | 655 | 🔞 成人 | https://bhziyuan.com/api.php/provide/vod (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/番号<18+>.json` | ✅ 正常 | 687 | 🔞 成人 | https://fhapi9.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/辣椒資源<18+>.json` | ✅ 正常 | 747 | 🔞 成人 | https://apilj.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/乐播<18+>.json` | ✅ 正常 | 748 | 🔞 成人 | https://lbapi9.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/精品98<18+>.json` | ✅ 正常 | 774 | 🔞 成人 | https://jp98.vip/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/量子資源.json` | ✅ 正常 | 802 | 🎬 一般 | https://cj.lziapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/非凡資源.json` | ✅ 正常 | 817 | 🎬 一般 | https://liuyan.ffzy3.tv/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/大地资源<18+>.json` | ✅ 正常 | 833 | 🔞 成人 | https://dadiapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/母鸡资源.json` | ✅ 正常 | 837 | 🎬 一般 | https://mujiziyuan00.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/鲨鱼资源<18+>.json` | ✅ 正常 | 849 | 🔞 成人 | https://shayuapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/精品资源站<18+>.json` | ✅ 正常 | 1004 | 🔞 成人 | https://www.jingpinx.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/souav<18+>.json` | ✅ 正常 | 1025 | 🔞 成人 | https://www.jingpinx.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/番茄資源<18+>.json` | ✅ 正常 | 1056 | 🔞 成人 | https://fqzy.me/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/巨量资源.json` | ✅ 正常 | 1057 | 🎬 一般 | https://api.juliang.live/api/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/桃花資源<18+>.json` | ✅ 正常 | 1088 | 🔞 成人 | https://thzy1.me/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/360.json` | ✅ 正常 | 1098 | 🎬 一般 | https://360zy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/吉吉资源.json` | ✅ 正常 | 1161 | 🎬 一般 | https://caiji.jjzyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/创享資源.json` | ✅ 正常 | 1466 | 🎬 一般 | https://ys.cxkjg.cn/api/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/爱奇艺資源.json` | ✅ 正常 | 1551 | 🎬 一般 | https://www.iqiyizyapi.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| Collect | `json` | `collect/奶香香資源<18+>.json` | ✅ 正常 | 12562 | 🔞 成人 | https://naixxzy.com/api.php/provide/vod/ (HTTP 200 (code:1)) |
+| JS | `js` | `js/lx-music.js` | ⏳ 觀察中(首日失效) | 1906 | 🎬 一般 | 無效或連線超時 (已測 1 個候選網址) ➔ 今日已記錄首次失效 (2026-12-08)，明日仍失效才移入 NG |
+| JS | `json` | `js/xiaosa/json/lb.json` | ⚠️ 站點存活(載入受限) | 26 | 🎬 一般 | http://www.labi88.sbs (HTTP 403) |
+| JS | `js` | `js/xiaosa/js/人人电影网.js` | ⚠️ 站點存活(載入受限) | 38 | 🎬 一般 | https://www.rrdynb.com (HTTP 403) |
+| JS | `js` | `js/imaple.js` | ⚠️ 站點存活(載入受限) | 43 | 🎬 一般 | https://imaple.tv (HTTP 403) |
+| JS | `js` | `js/楓林追劇.js` | ⚠️ 站點存活(載入受限) | 56 | 🎬 一般 | https://imaple.tv (HTTP 403) |
+| JS | `js` | `js/海龟.js` | ⚠️ 站點存活(載入受限) | 58 | 🎬 一般 | https://www.haigui.tv (HTTP 403) |
+| JS | `json` | `js/xiaosa/XBPQ/面包影视.json` | ⚠️ 站點存活(載入受限) | 61 | 🎬 一般 | https://v.aiwule.com/vodshow/{cateId}-{area}-{by}-{class}-{lang}-{letter}---{catePg}---{year}.html (HTTP 403) |
+| JS | `json` | `js/xiaosa/json/玩偶.json` | ⚠️ 站點存活(載入受限) | 65 | 🎬 一般 | https://www.wogg.lol (HTTP 403) |
+| JS | `json` | `js/xiaosa/json/蜡笔.json` | ⚠️ 站點存活(載入受限) | 80 | 🎬 一般 | https://www.labi88.sbs (HTTP 403) |
+| JS | `json` | `js/s/面包_v2.json` | ⚠️ 站點存活(載入受限) | 81 | 🎬 一般 | https://v.aiwule.com (HTTP 403) |
+| JS | `json` | `js/xiaosa/json/多多.json` | ⚠️ 站點存活(載入受限) | 91 | 🎬 一般 | https://tv.yydsys.top (HTTP 403) |
+| JS | `js` | `js/rrdyw.js` | ⚠️ 站點存活(載入受限) | 93 | 🎬 一般 | https://www.rrdynb.com (HTTP 403) |
+| JS | `js` | `js/欧乐影院.js` | ⚠️ 站點存活(載入受限) | 104 | 🔞 成人 | https://www.oleol.com (HTTP 403) |
+| JS | `json` | `js/xiaosa/json/wogg.json` | ⚠️ 站點存活(載入受限) | 112 | 🎬 一般 | http://www.wogg.lol (HTTP 403) |
+| JS | `json` | `js/ss/pronlulu.json` | ⚠️ 站點存活(載入受限) | 116 | 🔞 成人 | https://www.pornlulu.com (HTTP 403) |
+| JS | `js` | `js/注视影视.js` | ⚠️ 站點存活(載入受限) | 117 | 🔞 成人 | https://gaze.run (HTTP 403) |
+| JS | `js` | `js/555影视.js` | ⚠️ 站點存活(載入受限) | 128 | 🎬 一般 | https://www.55i5m2t9p6.shop (HTTP 403) |
+| JS | `json` | `js/s/尼玛影视.json` | ⚠️ 站點存活(載入受限) | 143 | 🎬 一般 | http://nm.xxxc137.top/vodshow/{cateId}-{area}--{class}-----{catePg}---{year}.html (HTTP 403) |
+| JS | `json` | `js/s/泥巴影视.json` | ⚠️ 站點存活(載入受限) | 231 | 🎬 一般 | https://www.niuxiongdi.com/nivodshow/{cateId}--{by}------{catePg}---.html (HTTP 403) |
+| JS | `js` | `js/嘀嗒影视.js` | ⚠️ 站點存活(載入受限) | 304 | 🔞 成人 | https://www.didahd.pro (HTTP 403) |
+| JS | `json` | `js/s/可可影视1.json` | ⚠️ 站點存活(載入受限) | 317 | 🎬 一般 | https://www.kmxibanyayu.com/vs/{cateId}-{area}--{class}-----{catePg}---{year}.html (WAF 阻斷 (站點存活)) |
+| JS | `js` | `js/xzys.js` | ⚠️ 站點存活(載入受限) | 323 | 🎬 一般 | https://xzys.fun (HTTP 403) |
+| JS | `json` | `js/xiaosa/json/yyds.json` | ⚠️ 站點存活(載入受限) | 373 | 🎬 一般 | https://tv.yydsys.top (HTTP 403) |
+| JS | `js` | `js/aipanso.js` | ⚠️ 站點存活(載入受限) | 396 | 🎬 一般 | https://aipanso.com (HTTP 403) |
+| JS | `js` | `js/ddys.js` | ⚠️ 站點存活(載入受限) | 422 | 🎬 一般 | https://ddys.wiki (HTTP 403) |
+| JS | `json` | `js/s/玩偶哥哥.json` | ⚠️ 站點存活(載入受限) | 469 | 🎬 一般 | https://www.wogg.net (HTTP 403) |
+| JS | `js` | `js/index.config.js` | ⚠️ 站點存活(載入受限) | 525 | 🎬 一般 | https://sub.ottiptv.cc/bililive.m3u (HTTP 403) |
+| JS | `json` | `js/s/桃子影视.json` | ⚠️ 站點存活(載入受限) | 744 | 🎬 一般 | http://www.mpfpj.com/vodshow/{cateId}-{area}--{class}-----{catePg}---{year}.html (WAF 阻斷 (站點存活)) |
+| JS | `json` | `js/xiaosa/XBPQ/番茄短剧.json` | ⚠️ 站點存活(載入受限) | 1017 | 🎬 一般 | https://www.dzwhs.com/zwhstp/5.html (HTTP 403) |
+| JS | `js` | `js/ss/xp天堂.js` | ⚠️ 站點存活(載入受限) | 1028 | 🔞 成人 | https://attack.bjidvlyog.com (HTTP 403) |
+| JS | `json` | `js/s/养生堂.json` | ⚠️ 站點存活(載入受限) | 1104 | 🎬 一般 | https://pc.api.btime.com/btimeweb/infoFlow (HTTP 403) |
+| JS | `json` | `js/xiaosa/json/zz.json` | ⚠️ 站點存活(載入受限) | 1124 | 🎬 一般 | https://www.mihdr.top (WAF 阻斷 (站點存活)) |
+| JS | `json` | `js/s/全网看.json` | ⚠️ 站點存活(載入受限) | 1884 | 🎬 一般 | https://www.qkw1.com/qkwshow/{cateId}-{area}--{class}-----{catePg}---{year}.html (WAF 阻斷 (站點存活)) |
+| JS | `json` | `js/xiaosa/XBPQ/养生堂.json` | ⚠️ 站點存活(載入受限) | 1941 | 🎬 一般 | https://pc.api.btime.com/btimeweb/infoFlow (HTTP 403) |
+| JS | `json` | `js/s/巴蜀影视.json` | ⚠️ 站點存活(載入受限) | 2224 | 🎬 一般 | http://www.jsjiyuan.com/t/{cateId}-{catePg}.html (WAF 阻斷 (站點存活)) |
+| JS | `json` | `js/xiaosa/api.json` | ⚠️ 站點存活(載入受限) | 2681 | 🎬 一般 | http://v.rbotv.cn (WAF 阻斷 (站點存活)) |
+| JS | `json` | `js/s/爱你短剧.json` | ⚠️ 站點存活(載入受限) | 3246 | 🎬 一般 | https://ainidj.com (HTTP 403) |
+| JS | `json` | `js/xiaosa/json/至臻.json` | ⚠️ 站點存活(載入受限) | 37180 | 🎬 一般 | https://www.mihdr.top (WAF 阻斷 (站點存活)) |
+| JS | `json` | `js/s/爱看.json` | ✅ 正常 | 46 | 🎬 一般 | https://www1.aikanbot.com (HTTP 200) |
+| JS | `json` | `js/xiaosa/XBPQ/骚火影视.json` | ✅ 正常 | 61 | 🎬 一般 | https://shdy2.com/list/{cateId}-{catePg}.html (HTTP 200) |
+| JS | `json` | `js/s/骚火.json` | ✅ 正常 | 67 | 🎬 一般 | https://shdy2.com/list/{cateId}-{catePg}.html (HTTP 200) |
+| JS | `json` | `js/s/电影港.json` | ✅ 正常 | 94 | 🎬 一般 | https://www.dygang.tv/{cateId}/index_{catePg}.htm[firstPage=https://www.dygang.cc/{cateId}/index.htm] (HTTP 200) |
+| JS | `json` | `js/xiaosa/XBPQ/小镇影视.json` | ✅ 正常 | 94 | 🎬 一般 | http://dyxz.tv/list/{cateId}_{catePg}.html (HTTP 200) |
+| JS | `js` | `js/dygang.js` | ✅ 正常 | 96 | 🎬 一般 | https://www.dygang.tv (HTTP 200) |
 | JS | `json` | `js/ss/花都.json` | ✅ 正常 | 100 | 🎬 一般 | 白名單強制保留 (https://hd.huaduys.cc/vodshow/{cateId}--------{catePg}---.html) |
-| JS | `json` | `js/s/短剧影视.json` | ✅ 正常 | 110 | 🎬 一般 | https://www.duanjuwang.cc/vodtype/{cateId}/page/{catePg}.html (HTTP 200) |
-| JS | `json` | `js/s/爱看.json` | ✅ 正常 | 112 | 🎬 一般 | https://www1.aikanbot.com (HTTP 200) |
-| JS | `js` | `js/xiaosa/js/奇米动漫.js` | ✅ 正常 | 119 | 🎬 一般 | http://www.qimiqimi.net (HTTP 200) |
-| JS | `json` | `js/s/秀儿.json` | ✅ 正常 | 121 | 🎬 一般 | https://www.ima-pearl.com/vod/search (HTTP 200) |
-| JS | `json` | `js/xiaosa/XBPQ/小镇影视.json` | ✅ 正常 | 127 | 🎬 一般 | http://dyxz.tv/list/{cateId}_{catePg}.html (HTTP 200) |
-| JS | `json` | `js/s/小镇.json` | ✅ 正常 | 138 | 🎬 一般 | http://dyxz.tv/list/{cateId}_{catePg}.html (HTTP 200) |
-| JS | `json` | `js/s/BT天堂.json` | ✅ 正常 | 141 | 🎬 一般 | https://www.bttt11.com (HTTP 200) |
-| JS | `json` | `js/s/短剧网.json` | ✅ 正常 | 142 | 🎬 一般 | https://www.duanjuwang.cc/vodtype/{cateId}/page/{catePg}.html (HTTP 200) |
-| JS | `json` | `js/xiaosa/XBPQ/莫小影视.json` | ✅ 正常 | 142 | 🎬 一般 | https://www.moxy.top (HTTP 200) |
-| JS | `json` | `js/s/哔嘀影视.json` | ✅ 正常 | 147 | 🎬 一般 | https://www.yjys02.com (HTTP 200) |
-| JS | `js` | `js/cilixiongp.js` | ✅ 正常 | 148 | 🔞 成人 | https://www.cilixiong.com (HTTP 200) |
-| JS | `json` | `js/s/歪片影视.json` | ✅ 正常 | 160 | 🎬 一般 | https://www.waipian30.com (HTTP 200) |
-| JS | `json` | `js/s/电影港.json` | ✅ 正常 | 161 | 🎬 一般 | https://www.dygang.tv/{cateId}/index_{catePg}.htm[firstPage=https://www.dygang.cc/{cateId}/index.htm] (HTTP 200) |
-| JS | `json` | `js/xiaosa/XYQHiker/电影港.json` | ✅ 正常 | 165 | 🎬 一般 | https://www.dygang.tv/{cateId}/index_{catePg}.htm[firstPage=https://www.dygang.cc/{cateId}/index.htm] (HTTP 200) |
-| JS | `json` | `js/s/骚火.json` | ✅ 正常 | 181 | 🎬 一般 | https://shdy2.com/list/{cateId}-{catePg}.html (HTTP 200) |
-| JS | `js` | `js/cilixiong.js` | ✅ 正常 | 185 | 🔞 成人 | https://www.cilixiong.com (HTTP 200) |
-| JS | `js` | `js/apple.js` | ✅ 正常 | 200 | 🎬 一般 | http://asp.xpgtv.com (HTTP 200) |
-| JS | `js` | `js/dygang.js` | ✅ 正常 | 202 | 🎬 一般 | https://www.dygang.tv (HTTP 200) |
-| JS | `json` | `js/xiaosa/XBPQ/骚火影视.json` | ✅ 正常 | 219 | 🎬 一般 | https://shdy2.com/list/{cateId}-{catePg}.html (HTTP 200) |
-| JS | `json` | `js/xiaosa/XBPQ/雪糕影视.json` | ✅ 正常 | 239 | 🎬 一般 | https://www.xgitv.com/vshow/{cateId}-----------.html (HTTP 200) |
-| JS | `json` | `js/xiaosa/XBPQ/三九影视.json` | ✅ 正常 | 265 | 🎬 一般 | https://www.539539.xyz/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html (HTTP 200) |
-| JS | `json` | `js/s/哆啦新番社.json` | ✅ 正常 | 340 | 🎬 一般 | https://dora.xiaoxinbk.com (HTTP 200) |
-| JS | `js` | `js/xiaosa/js/异世界.js` | ✅ 正常 | 348 | 🎬 一般 | https://www.dmmiku.com (HTTP 200) |
-| JS | `json` | `js/xiaosa/XBPQ/三四影视.json` | ✅ 正常 | 361 | 🎬 一般 | https://ikan234.com/show/{cateId}-{area}--{class}-----{catePg}---{year}.html (HTTP 200) |
-| JS | `json` | `js/s/三四影视.json` | ✅ 正常 | 401 | 🎬 一般 | https://ikan234.com/show/{cateId}-{area}--{class}-----{catePg}---{year}.html (HTTP 200) |
-| JS | `json` | `js/xiaosa/json/采集静态.json` | ✅ 正常 | 433 | 🎬 一般 | https://caiji.moduapi.cc (HTTP 200) |
-| JS | `js` | `js/kkpans.js` | ✅ 正常 | 484 | 🎬 一般 | https://www.kkpans.com (HTTP 200) |
-| JS | `json` | `js/aa.json` | ✅ 正常 | 533 | 🎬 一般 | http://zhangqun19.serv00.net/cctv.php (HTTP 200) |
-| JS | `json` | `js/s/小枫影视.json` | ✅ 正常 | 549 | 🎬 一般 | https://kekedy.icu/vodshow/{cateId}-{area}-{by}-{class}-{lang}----{catePg}---{year}.html (HTTP 200) |
-| JS | `js` | `js/tzfile.js` | ✅ 正常 | 586 | 🎬 一般 | https://t-rex.tzfile.com (HTTP 200) |
-| JS | `js` | `js/meijumi.js` | ✅ 正常 | 642 | 🎬 一般 | https://www.meijumi.net (HTTP 200) |
-| JS | `json` | `js/s/三九影视.json` | ✅ 正常 | 662 | 🎬 一般 | https://www.539539.xyz/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html (HTTP 200) |
-| JS | `js` | `js/huya.js` | ✅ 正常 | 774 | 🎬 一般 | https://www.huya.com (HTTP 200) |
-| JS | `js` | `js/低端影视.js` | ✅ 正常 | 792 | 🎬 一般 | https://www.ddys.run (HTTP 200) |
-| JS | `json` | `js/s/人人.json` | ✅ 正常 | 880 | 🎬 一般 | https://svip1.fun/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html (HTTP 200) |
-| JS | `js` | `js/funletu.js` | ✅ 正常 | 946 | 🎬 一般 | https://v.funletu.com (HTTP 200) |
-| JS | `js` | `js/B站.js` | ✅ 正常 | 973 | 🔞 成人 | https://www.bilibili.com (HTTP 200) |
-| JS | `js` | `js/央视频.js` | ✅ 正常 | 974 | 🔞 成人 | https://m.yangshipin.cn (HTTP 200) |
-| JS | `json` | `js/s/影搜.json` | ✅ 正常 | 992 | 🎬 一般 | https://yingso.fun (HTTP 200) |
-| JS | `js` | `js/xiaosa/js/全盘.js` | ✅ 正常 | 1021 | 🎬 一般 | https://so.yuneu.com (HTTP 200) |
-| JS | `json` | `js/xiaosa/json/aliyunpansearch.json` | ✅ 正常 | 1035 | 🎬 一般 | https://ys1api.yingso.fun/v7/ali/all (HTTP 200) |
-| JS | `json` | `js/xiaosa/json/alist.json` | ✅ 正常 | 1051 | 🎬 一般 | https://rogsoft.ddnsto.com/softcenter/softcenter/res/icon-alist.png (HTTP 200) |
-| JS | `json` | `js/xiaosa/XYQHiker/巴士动漫.json` | ✅ 正常 | 1082 | 🎬 一般 | https://dm84.net (HTTP 200) |
-| JS | `json` | `js/s/河马短剧.json` | ✅ 正常 | 1102 | 🎬 一般 | https://www.kuaikaw.cn (HTTP 200) |
-| JS | `js` | `js/新韩剧网.js` | ✅ 正常 | 1108 | 🎬 一般 | https://www.hanju7.com (HTTP 200) |
-| JS | `json` | `js/s/雪糕影视.json` | ✅ 正常 | 1229 | 🎬 一般 | https://www.xgitv.com/vshow/{cateId}-----------.html (HTTP 200) |
-| JS | `js` | `js/xb6v.js` | ✅ 正常 | 1246 | 🎬 一般 | http://www.xb6v.com (HTTP 200) |
-| JS | `json` | `js/s/八号影视.json` | ✅ 正常 | 1309 | 🎬 一般 | http://www.bahaotv.com (HTTP 200) |
-| JS | `json` | `js/s/巴士动漫.json` | ✅ 正常 | 1321 | 🎬 一般 | https://dm84.net (HTTP 200) |
-| JS | `js` | `js/tuxiaobei.js` | ✅ 正常 | 1343 | 🎬 一般 | https://www.tuxiaobei.com (HTTP 200) |
-| JS | `json` | `js/s/兔小贝.json` | ✅ 正常 | 1389 | 🎬 一般 | https://www.tuxiaobei.com/list/mip-data (HTTP 200) |
-| JS | `json` | `js/s/小红.json` | ✅ 正常 | 1515 | 🎬 一般 | https://xiaohys.com (HTTP 200) |
-| JS | `json` | `js/s/斗鱼直播.json` | ✅ 正常 | 1587 | 🎬 一般 | https://m.douyu.com/api/room/list (HTTP 200) |
-| JS | `js` | `js/荐片.js` | ✅ 正常 | 1972 | 🎬 一般 | https://api.ztcgi.com (HTTP 200) |
-| JS | `json` | `js/s/兔小贝2.json` | ✅ 正常 | 1993 | 🎬 一般 | https://www.tuxiaobei.com/subject/{cateId} (HTTP 200) |
-| JS | `json` | `js/s/飞快.json` | ✅ 正常 | 2072 | 🎬 一般 | https://feikuai.in (HTTP 200) |
-| JS | `js` | `js/xiaosa/js/88看球.js` | ✅ 正常 | 13847 | 🎬 一般 | http://www.88kanqiu.bar (HTTP 200) |
-| JS | `js` | `js/88ball.js` | ✅ 正常 | 17039 | 🎬 一般 | http://www.88kanqiu.bar (HTTP 200) |
-| JS | `json` | `js/s/虎牙直播.json` | ✅ 正常 | 43886 | 🎬 一般 | https://search.cdn.huya.com (HTTP 200) |
-| JS | `json` | `js/xiaosa/XYQHiker/农民影视.json` | ✅ 正常 | 45978 | 🎬 一般 | https://vip.wwgz.cn:5200 (HTTP 200) |
-| JS | `json` | `js/xiaosa/XBPQ/农民影视.json` | ✅ 正常 | 47974 | 🔞 成人 | https://vip.wwgz.cn:5200/vod-list-id-{cateId}-pg-{catePg}-order--by-time-class-0-year-{year}-letter--area-{area}-lang-.html (HTTP 200) |
-| Python | `py` | `py/人人影視v1.py` | ⚠️ 站點存活(載入受限) | 115 | 🎬 一般 | https://m.yysub.cc (HTTP 403) |
-| Python | `py` | `py/蛋蛋魔法.py` | ⚠️ 站點存活(載入受限) | 118 | 🔞 成人 | https://www.ddmf.net (HTTP 403) |
-| Python | `py` | `py/片庫_v6.py` | ⚠️ 站點存活(載入受限) | 135 | 🎬 一般 | https://4k01.pianku.online (HTTP 403) |
-| Python | `py` | `py/禁片天堂_v1<18+>.py` | ⚠️ 站點存活(載入受限) | 151 | 🔞 成人 | https://jptt.tv (HTTP 403) |
-| Python | `py` | `py/咖啡体育.py` | ⚠️ 站點存活(載入受限) | 163 | 🎬 一般 | https://kafeizhibo.com (HTTP 403) |
-| Python | `py` | `py/ptt_red<18+>.py` | ⚠️ 站點存活(載入受限) | 165 | 🔞 成人 | https://ptt.red (HTTP 403) |
-| Python | `py` | `py/湿乐园v1<18+>.py` | ⚠️ 站點存活(載入受限) | 169 | 🔞 成人 | https://xxavs.com (HTTP 403) |
-| Python | `py` | `py/久久視頻_18+_.py` | ⚠️ 站點存活(載入受限) | 172 | 🔞 成人 | https://ww.jiujiu.one (HTTP 403) |
-| Python | `py` | `py/AV大平台<18+>.py` | ⚠️ 站點存活(載入受限) | 190 | 🔞 成人 | https://porndav.com (HTTP 403) |
-| Python | `py` | `py/奇优影院v1.py` | ⚠️ 站點存活(載入受限) | 195 | 🎬 一般 | https://www.qivod.com (HTTP 403) |
-| Python | `py` | `py/stripchat<18+>.py` | ⚠️ 站點存活(載入受限) | 226 | 🔞 成人 | https://zh.stripchat.com (HTTP 403) |
-| Python | `py` | `py/七七影視.py` | ⚠️ 站點存活(載入受限) | 300 | 🔞 成人 | https://www.7749tv.cc (HTTP 403) |
-| Python | `py` | `py/電影線上看chk_v2.py` | ⚠️ 站點存活(載入受限) | 347 | 🎬 一般 | https://www.mvffm.net (HTTP 403) |
-| Python | `py` | `py/紅果短劇_v7.py` | ⚠️ 站點存活(載入受限) | 395 | 🎬 一般 | https://www.hongguoapp.cn (HTTP 403) |
-| Python | `py` | `py/咖啡直播_zb.py` | ⚠️ 站點存活(載入受限) | 396 | 🎬 一般 | https://kafeizhibo.com (HTTP 403) |
-| Python | `py` | `py/Hanime_v1<18+>.py` | ⚠️ 站點存活(載入受限) | 438 | 🔞 成人 | https://hanime1.me (HTTP 403) |
-| Python | `py` | `py/楓林網v4.py` | ⚠️ 站點存活(載入受限) | 457 | 🎬 一般 | https://imaple.tv (HTTP 403) |
-| Python | `py` | `py/追剧达人.py` | ⚠️ 站點存活(載入受限) | 497 | 🎬 一般 | http://23.224.111.70:7788 (WAF 阻斷 (站點存活)) |
-| Python | `py` | `py/嘀嗒影视.py` | ⚠️ 站點存活(載入受限) | 609 | 🎬 一般 | https://www.didahd.xyz (HTTP 403) |
-| Python | `py` | `py/juzong.py` | ⚠️ 站點存活(載入受限) | 616 | 🎬 一般 | https://www.juzong01.me (HTTP 403) |
-| Python | `py` | `py/韩三伦理<18+>.py` | ⚠️ 站點存活(載入受限) | 627 | 🔞 成人 | https://xn---lunlizhancom-9x6wp54cjk3f481e0ksb.www-lunlizhan.com (SSL 握手異常 (站點存活)) |
-| Python | `py` | `py/wbbb.py` | ⚠️ 站點存活(載入受限) | 742 | 🎬 一般 | https://wbbb1.com (HTTP 403) |
-| Python | `py` | `py/55短剧.py` | ⚠️ 站點存活(載入受限) | 916 | 🎬 一般 | https://www.duanju55.com (HTTP 403) |
-| Python | `py` | `py/yangshipin_zb.py` | ⚠️ 站點存活(載入受限) | 980 | 🎬 一般 | https://epg.112114.xyz/pp.xml (HTTP 201) |
-| Python | `py` | `py/嘀嗒影视1.py` | ⚠️ 站點存活(載入受限) | 986 | 🎬 一般 | https://www.didahd.xyz (HTTP 403) |
-| Python | `py` | `py/黄豆短剧<18+>.py` | ⚠️ 站點存活(載入受限) | 1465 | 🔞 成人 | https://vjs.zencdn.net/v/oceans.mp4 (HTTP 403) |
-| Python | `py` | `py/共青春影院.py` | ⚠️ 站點存活(載入受限) | 1557 | 🎬 一般 | https://www.gqc6.top (HTTP 403) |
-| Python | `py` | `py/蝶卡影视.py` | ⚠️ 站點存活(載入受限) | 1728 | 🎬 一般 | https://www.diekawang.com (HTTP 403) |
-| Python | `py` | `py/电影猎手.py` | ⚠️ 站點存活(載入受限) | 3035 | 🎬 一般 | https://ls2026.madp8.cn (WAF 阻斷 (站點存活)) |
-| Python | `py` | `py/猎手影视.py` | ⚠️ 站點存活(載入受限) | 3072 | 🎬 一般 | https://ls2026.madp8.cn (WAF 阻斷 (站點存活)) |
-| Python | `py` | `py/百花影院.py` | ⚠️ 站點存活(載入受限) | 3867 | 🎬 一般 | https://www.balidwipa.com (WAF 阻斷 (站點存活)) |
-| Python | `py` | `py/兄弟影视.py` | ⚠️ 站點存活(載入受限) | 40916 | 🎬 一般 | https://images.weserv.nl (HTTP 403) |
-| Python | `py` | `py/bubuzhuiju.py` | ✅ 正常 | 68 | 🎬 一般 | https://323433ssdfd.top (HTTP 200) |
-| Python | `py` | `py/小鸭子看看.py` | ✅ 正常 | 93 | 🎬 一般 | https://xiaoyakankan.com (HTTP 200) |
+| JS | `json` | `js/xiaosa/XYQHiker/电影港.json` | ✅ 正常 | 100 | 🎬 一般 | https://www.dygang.tv/{cateId}/index_{catePg}.htm[firstPage=https://www.dygang.cc/{cateId}/index.htm] (HTTP 200) |
+| JS | `json` | `js/s/小镇.json` | ✅ 正常 | 113 | 🎬 一般 | http://dyxz.tv/list/{cateId}_{catePg}.html (HTTP 200) |
+| JS | `json` | `js/s/秀儿.json` | ✅ 正常 | 129 | 🎬 一般 | https://www.ima-pearl.com/vod/search (HTTP 200) |
+| JS | `js` | `js/apple.js` | ✅ 正常 | 142 | 🎬 一般 | http://asp.xpgtv.com (HTTP 200) |
+| JS | `json` | `js/xiaosa/XBPQ/三四影视.json` | ✅ 正常 | 165 | 🎬 一般 | https://ikan234.com/show/{cateId}-{area}--{class}-----{catePg}---{year}.html (HTTP 200) |
+| JS | `js` | `js/xiaosa/js/异世界.js` | ✅ 正常 | 182 | 🎬 一般 | https://www.dmmiku.com (HTTP 200) |
+| JS | `json` | `js/xiaosa/XBPQ/哆啦新番社.json` | ✅ 正常 | 201 | 🎬 一般 | https://dora.xiaoxinbk.com (HTTP 200) |
+| JS | `js` | `js/xiaosa/js/奇米动漫.js` | ✅ 正常 | 239 | 🎬 一般 | http://www.qimiqimi.net (HTTP 200) |
+| JS | `json` | `js/xiaosa/XBPQ/三九影视.json` | ✅ 正常 | 246 | 🎬 一般 | https://www.539539.xyz/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html (HTTP 200) |
+| JS | `js` | `js/tzfile.js` | ✅ 正常 | 267 | 🎬 一般 | https://t-rex.tzfile.com (HTTP 200) |
+| JS | `js` | `js/cilixiong.js` | ✅ 正常 | 303 | 🔞 成人 | https://www.cilixiong.com (HTTP 200) |
+| JS | `json` | `js/s/歪片影视.json` | ✅ 正常 | 308 | 🎬 一般 | https://www.waipian30.com (HTTP 200) |
+| JS | `json` | `js/s/短剧影视.json` | ✅ 正常 | 314 | 🎬 一般 | https://www.duanjuwang.cc/vodtype/{cateId}/page/{catePg}.html (HTTP 200) |
+| JS | `json` | `js/s/短剧网.json` | ✅ 正常 | 320 | 🎬 一般 | https://www.duanjuwang.cc/vodtype/{cateId}/page/{catePg}.html (HTTP 200) |
+| JS | `js` | `js/cilixiongp.js` | ✅ 正常 | 323 | 🔞 成人 | https://www.cilixiong.com (HTTP 200) |
+| JS | `json` | `js/s/三四影视.json` | ✅ 正常 | 324 | 🎬 一般 | https://ikan234.com/show/{cateId}-{area}--{class}-----{catePg}---{year}.html (HTTP 200) |
+| JS | `json` | `js/s/哔嘀影视.json` | ✅ 正常 | 326 | 🎬 一般 | https://www.yjys02.com (HTTP 200) |
+| JS | `json` | `js/xiaosa/XBPQ/莫小影视.json` | ✅ 正常 | 333 | 🎬 一般 | https://www.moxy.top (HTTP 200) |
+| JS | `json` | `js/s/BT天堂.json` | ✅ 正常 | 338 | 🎬 一般 | https://www.bttt11.com (HTTP 200) |
+| JS | `js` | `js/kkpans.js` | ✅ 正常 | 361 | 🎬 一般 | https://www.kkpans.com (HTTP 200) |
+| JS | `json` | `js/xiaosa/json/采集静态.json` | ✅ 正常 | 429 | 🎬 一般 | https://caiji.moduapi.cc (HTTP 200) |
+| JS | `json` | `js/aa.json` | ✅ 正常 | 472 | 🎬 一般 | http://zhangqun19.serv00.net/cctv.php (HTTP 200) |
+| JS | `json` | `js/xiaosa/XBPQ/雪糕影视.json` | ✅ 正常 | 517 | 🎬 一般 | https://www.xgitv.com/vshow/{cateId}-----------.html (HTTP 200) |
+| JS | `js` | `js/meijumi.js` | ✅ 正常 | 559 | 🎬 一般 | https://www.meijumi.net (HTTP 200) |
+| JS | `json` | `js/s/哆啦新番社.json` | ✅ 正常 | 559 | 🎬 一般 | https://dora.xiaoxinbk.com (HTTP 200) |
+| JS | `json` | `js/s/三九影视.json` | ✅ 正常 | 595 | 🎬 一般 | https://www.539539.xyz/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html (HTTP 200) |
+| JS | `json` | `js/s/小枫影视.json` | ✅ 正常 | 602 | 🎬 一般 | https://kekedy.icu/vodshow/{cateId}-{area}-{by}-{class}-{lang}----{catePg}---{year}.html (HTTP 200) |
+| JS | `js` | `js/huya.js` | ✅ 正常 | 606 | 🎬 一般 | https://www.huya.com (HTTP 200) |
+| JS | `json` | `js/s/影搜.json` | ✅ 正常 | 627 | 🎬 一般 | https://yingso.fun (HTTP 200) |
+| JS | `json` | `js/xiaosa/json/aliyunpansearch.json` | ✅ 正常 | 635 | 🎬 一般 | https://ys1api.yingso.fun/v7/ali/all (HTTP 200) |
+| JS | `js` | `js/xiaosa/js/全盘.js` | ✅ 正常 | 720 | 🎬 一般 | https://so.yuneu.com (HTTP 200) |
+| JS | `js` | `js/低端影视.js` | ✅ 正常 | 760 | 🎬 一般 | https://www.ddys.run (HTTP 200) |
+| JS | `js` | `js/funletu.js` | ✅ 正常 | 795 | 🎬 一般 | https://v.funletu.com (HTTP 200) |
+| JS | `json` | `js/s/河马短剧.json` | ✅ 正常 | 829 | 🎬 一般 | https://www.kuaikaw.cn (HTTP 200) |
+| JS | `json` | `js/s/八号影视.json` | ✅ 正常 | 879 | 🎬 一般 | http://www.bahaotv.com (HTTP 200) |
+| JS | `json` | `js/xiaosa/XYQHiker/巴士动漫.json` | ✅ 正常 | 910 | 🎬 一般 | https://dm84.net (HTTP 200) |
+| JS | `json` | `js/xiaosa/json/alist.json` | ✅ 正常 | 970 | 🎬 一般 | https://rogsoft.ddnsto.com/softcenter/softcenter/res/icon-alist.png (HTTP 200) |
+| JS | `json` | `js/s/小红.json` | ✅ 正常 | 974 | 🎬 一般 | https://xiaohys.com (HTTP 200) |
+| JS | `js` | `js/B站.js` | ✅ 正常 | 983 | 🔞 成人 | https://www.bilibili.com (HTTP 200) |
+| JS | `js` | `js/新韩剧网.js` | ✅ 正常 | 985 | 🎬 一般 | https://www.hanju7.com (HTTP 200) |
+| JS | `json` | `js/xiaosa/XYQHiker/农民影视.json` | ✅ 正常 | 996 | 🎬 一般 | https://vip.wwgz.cn:5200 (HTTP 200) |
+| JS | `json` | `js/s/兔小贝.json` | ✅ 正常 | 1024 | 🎬 一般 | https://www.tuxiaobei.com/list/mip-data (HTTP 200) |
+| JS | `json` | `js/s/雪糕影视.json` | ✅ 正常 | 1030 | 🎬 一般 | https://www.xgitv.com/vshow/{cateId}-----------.html (HTTP 200) |
+| JS | `js` | `js/xb6v.js` | ✅ 正常 | 1050 | 🎬 一般 | http://www.xb6v.com (HTTP 200) |
+| JS | `json` | `js/s/斗鱼直播.json` | ✅ 正常 | 1066 | 🎬 一般 | https://m.douyu.com/api/room/list (HTTP 200) |
+| JS | `json` | `js/s/兔小贝2.json` | ✅ 正常 | 1074 | 🎬 一般 | https://www.tuxiaobei.com/subject/{cateId} (HTTP 200) |
+| JS | `js` | `js/tuxiaobei.js` | ✅ 正常 | 1090 | 🎬 一般 | https://www.tuxiaobei.com (HTTP 200) |
+| JS | `json` | `js/s/巴士动漫.json` | ✅ 正常 | 1119 | 🎬 一般 | https://dm84.net (HTTP 200) |
+| JS | `json` | `js/xiaosa/XBPQ/农民影视.json` | ✅ 正常 | 1260 | 🔞 成人 | https://vip.wwgz.cn:5200/vod-list-id-{cateId}-pg-{catePg}-order--by-time-class-0-year-{year}-letter--area-{area}-lang-.html (HTTP 200) |
+| JS | `js` | `js/央视频.js` | ✅ 正常 | 1276 | 🔞 成人 | https://m.yangshipin.cn (HTTP 200) |
+| JS | `json` | `js/s/人人.json` | ✅ 正常 | 1619 | 🎬 一般 | https://svip1.fun/index.php/vod/show/area/{area}/class/{class}/id/{cateId}/page/{catePg}/year/{year}.html (HTTP 200) |
+| JS | `js` | `js/荐片.js` | ✅ 正常 | 1649 | 🎬 一般 | https://api.ztcgi.com (HTTP 200) |
+| JS | `json` | `js/s/飞快.json` | ✅ 正常 | 2520 | 🎬 一般 | https://feikuai.in (HTTP 200) |
+| JS | `js` | `js/金牌影视-DS.js` | ✅ 正常 | 2922 | 🎬 一般 | https://www.sizhengxt.com (HTTP 200) |
+| JS | `js` | `js/xiaosa/js/88看球.js` | ✅ 正常 | 13411 | 🎬 一般 | http://www.88kanqiu.bar (HTTP 200) |
+| JS | `js` | `js/88ball.js` | ✅ 正常 | 14783 | 🎬 一般 | http://www.88kanqiu.bar (HTTP 200) |
+| JS | `json` | `js/s/虎牙直播.json` | ✅ 正常 | 44044 | 🎬 一般 | https://search.cdn.huya.com (HTTP 200) |
+| Python | `py` | `py/禁片天堂_v1<18+>.py` | ⚠️ 站點存活(載入受限) | 68 | 🔞 成人 | https://jptt.tv (HTTP 403) |
+| Python | `py` | `py/片庫_v6.py` | ⚠️ 站點存活(載入受限) | 69 | 🎬 一般 | https://4k01.pianku.online (HTTP 403) |
+| Python | `py` | `py/久久視頻_18+_.py` | ⚠️ 站點存活(載入受限) | 83 | 🔞 成人 | https://ww.jiujiu.one (HTTP 403) |
+| Python | `py` | `py/咖啡体育.py` | ⚠️ 站點存活(載入受限) | 84 | 🎬 一般 | https://kafeizhibo.com (HTTP 403) |
+| Python | `py` | `py/蛋蛋魔法.py` | ⚠️ 站點存活(載入受限) | 86 | 🔞 成人 | https://www.ddmf.net (HTTP 403) |
+| Python | `py` | `py/電影線上看_v3.py` | ⚠️ 站點存活(載入受限) | 94 | 🎬 一般 | https://www.mvffm.net (HTTP 403) |
+| Python | `py` | `py/人人影視v1.py` | ⚠️ 站點存活(載入受限) | 97 | 🎬 一般 | https://m.yysub.cc (HTTP 403) |
+| Python | `py` | `py/ptt_red<18+>.py` | ⚠️ 站點存活(載入受限) | 99 | 🔞 成人 | https://ptt.red (HTTP 403) |
+| Python | `py` | `py/紅果短劇_v7.py` | ⚠️ 站點存活(載入受限) | 102 | 🎬 一般 | https://www.hongguoapp.cn (HTTP 403) |
+| Python | `py` | `py/AV大平台<18+>.py` | ⚠️ 站點存活(載入受限) | 120 | 🔞 成人 | https://porndav.com (HTTP 403) |
+| Python | `py` | `py/juzong.py` | ⚠️ 站點存活(載入受限) | 134 | 🎬 一般 | https://www.juzong01.me (HTTP 403) |
+| Python | `py` | `py/奇优影院v1.py` | ⚠️ 站點存活(載入受限) | 155 | 🎬 一般 | https://www.qivod.com (HTTP 403) |
+| Python | `py` | `py/stripchat<18+>.py` | ⚠️ 站點存活(載入受限) | 177 | 🔞 成人 | https://zh.stripchat.com (HTTP 403) |
+| Python | `py` | `py/楓林網v4.py` | ⚠️ 站點存活(載入受限) | 188 | 🎬 一般 | https://imaple.tv (HTTP 403) |
+| Python | `py` | `py/嘀嗒影视1.py` | ⚠️ 站點存活(載入受限) | 234 | 🎬 一般 | https://www.didahd.xyz (HTTP 403) |
+| Python | `py` | `py/Hanime_v1<18+>.py` | ⚠️ 站點存活(載入受限) | 249 | 🔞 成人 | https://hanime1.me (HTTP 403) |
+| Python | `py` | `py/嘀嗒影视.py` | ⚠️ 站點存活(載入受限) | 285 | 🎬 一般 | https://www.didahd.xyz (HTTP 403) |
+| Python | `py` | `py/追剧达人.py` | ⚠️ 站點存活(載入受限) | 310 | 🎬 一般 | http://23.224.111.70:7788 (WAF 阻斷 (站點存活)) |
+| Python | `py` | `py/咖啡直播_zb.py` | ⚠️ 站點存活(載入受限) | 314 | 🎬 一般 | https://kafeizhibo.com (HTTP 403) |
+| Python | `py` | `py/湿乐园v1<18+>.py` | ⚠️ 站點存活(載入受限) | 333 | 🔞 成人 | https://xxavs.com (HTTP 403) |
+| Python | `py` | `py/yangshipin_zb.py` | ⚠️ 站點存活(載入受限) | 347 | 🎬 一般 | https://epg.112114.xyz/pp.xml (HTTP 201) |
+| Python | `py` | `py/七七影視.py` | ⚠️ 站點存活(載入受限) | 350 | 🔞 成人 | https://www.7749tv.cc (HTTP 403) |
+| Python | `py` | `py/55短剧.py` | ⚠️ 站點存活(載入受限) | 376 | 🎬 一般 | https://www.duanju55.com (HTTP 403) |
+| Python | `py` | `py/共青春影院.py` | ⚠️ 站點存活(載入受限) | 660 | 🎬 一般 | https://www.gqc6.top (HTTP 403) |
+| Python | `py` | `py/wbbb.py` | ⚠️ 站點存活(載入受限) | 718 | 🎬 一般 | https://wbbb1.com (HTTP 403) |
+| Python | `py` | `py/韩三伦理<18+>.py` | ⚠️ 站點存活(載入受限) | 736 | 🔞 成人 | https://xn---lunlizhancom-9x6wp54cjk3f481e0ksb.www-lunlizhan.com (SSL 握手異常 (站點存活)) |
+| Python | `py` | `py/黄豆短剧<18+>.py` | ⚠️ 站點存活(載入受限) | 1143 | 🔞 成人 | https://vjs.zencdn.net/v/oceans.mp4 (HTTP 403) |
+| Python | `py` | `py/蝶卡影视.py` | ⚠️ 站點存活(載入受限) | 1655 | 🎬 一般 | https://www.diekawang.com (HTTP 403) |
+| Python | `py` | `py/电影猎手.py` | ⚠️ 站點存活(載入受限) | 2422 | 🎬 一般 | https://ls2026.madp8.cn (WAF 阻斷 (站點存活)) |
+| Python | `py` | `py/猎手影视.py` | ⚠️ 站點存活(載入受限) | 2907 | 🎬 一般 | https://ls2026.madp8.cn (WAF 阻斷 (站點存活)) |
+| Python | `py` | `py/百花影院.py` | ⚠️ 站點存活(載入受限) | 3683 | 🎬 一般 | https://www.balidwipa.com (WAF 阻斷 (站點存活)) |
+| Python | `py` | `py/兄弟影视.py` | ⚠️ 站點存活(載入受限) | 40806 | 🎬 一般 | https://images.weserv.nl (HTTP 403) |
+| Python | `py` | `py/bubuzhuiju.py` | ✅ 正常 | 42 | 🎬 一般 | https://323433ssdfd.top (HTTP 200) |
+| Python | `py` | `py/怦然心动1<18+>.py` | ✅ 正常 | 95 | 🔞 成人 | https://prshinezenx.blog (HTTP 200) |
+| Python | `py` | `py/韩国色情电影<18+>.py` | ✅ 正常 | 95 | 🔞 成人 | https://koreanpornmovie.com (HTTP 200) |
+| Python | `py` | `py/撸一天<18+>.py` | ✅ 正常 | 96 | 🔞 成人 | https://luyitian.com (HTTP 200) |
+| Python | `py` | `py/初见影视.py` | ✅ 正常 | 97 | 🎬 一般 | https://cjysw.cc (HTTP 200) |
 | Python | `py` | `py/韩小圈.py` | ✅ 正常 | 100 | 🎬 一般 | 白名單強制保留 (https://www.jennyhow.com) |
-| Python | `py` | `py/麻豆社<18+>.py` | ✅ 正常 | 106 | 🔞 成人 | https://madou.club (HTTP 200) |
-| Python | `py` | `py/歪比巴卜.py` | ✅ 正常 | 127 | 🎬 一般 | https://wbbb1.com (HTTP 200) |
-| Python | `py` | `py/初见影视.py` | ✅ 正常 | 146 | 🎬 一般 | https://cjysw.cc (HTTP 200) |
-| Python | `py` | `py/Mang.py` | ✅ 正常 | 156 | 🎬 一般 | https://www.mgtv.com (HTTP 200) |
-| Python | `py` | `py/星梦Asmr<18+>.py` | ✅ 正常 | 177 | 🔞 成人 | https://www.asmrzy.top (HTTP 200) |
-| Python | `py` | `py/亚色影库<18+>.py` | ✅ 正常 | 205 | 🔞 成人 | https://www.yasetube.com (HTTP 200) |
-| Python | `py` | `py/韩国色情电影<18+>.py` | ✅ 正常 | 214 | 🔞 成人 | https://koreanpornmovie.com (HTTP 200) |
-| Python | `py` | `py/ppnix.py` | ✅ 正常 | 215 | 🎬 一般 | https://www.ppnix.com (HTTP 200) |
-| Python | `py` | `py/youtubelive_zb.py` | ✅ 正常 | 227 | 🎬 一般 | https://www.youtube.com/watch (HTTP 200) |
-| Python | `py` | `py/8kvod.py` | ✅ 正常 | 232 | 🎬 一般 | https://www.8kvod.com (HTTP 200) |
-| Python | `py` | `py/多瑙影院.py` | ✅ 正常 | 236 | 🎬 一般 | https://dnvod.org (HTTP 200) |
-| Python | `py` | `py/多多影视.py` | ✅ 正常 | 245 | 🎬 一般 | https://323433ssdfd.top (HTTP 200) |
-| Python | `py` | `py/aikanbot.py` | ✅ 正常 | 247 | 🎬 一般 | https://www1.aikanbot.com (HTTP 200) |
-| Python | `py` | `py/oule.py` | ✅ 正常 | 260 | 🎬 一般 | https://www.olevod.one (HTTP 200) |
-| Python | `py` | `py/duoduo.py` | ✅ 正常 | 263 | 🎬 一般 | https://duoduosdf12223234334.top (HTTP 200) |
-| Python | `py` | `py/优视频.py` | ✅ 正常 | 264 | 🎬 一般 | https://api-h5.uvod.tv (HTTP 200) |
-| Python | `py` | `py/茄子精品v3<18+>.py` | ✅ 正常 | 275 | 🔞 成人 | https://xtu.qzjp6.ink (HTTP 200) |
-| Python | `py` | `py/mjv011<18+>.py` | ✅ 正常 | 281 | 🔞 成人 | https://mjv011.com (HTTP 200) |
-| Python | `py` | `py/搜剧AI.py` | ✅ 正常 | 282 | 🎬 一般 | https://souju.ai (HTTP 200) |
-| Python | `py` | `py/茶杯狐.py` | ✅ 正常 | 287 | 🎬 一般 | https://citapa.com (HTTP 200) |
-| Python | `py` | `py/黃果短劇<18+>.py` | ✅ 正常 | 300 | 🔞 成人 | https://huangguodrama.ai (HTTP 200) |
-| Python | `py` | `py/低端影视.py` | ✅ 正常 | 318 | 🎬 一般 | https://www.ddys24.com (HTTP 200) |
-| Python | `py` | `py/柚子短劇v5<18+>.py` | ✅ 正常 | 338 | 🔞 成人 | https://youzidj.com (HTTP 200) |
-| Python | `py` | `py/6v.py` | ✅ 正常 | 341 | 🎬 一般 | https://www.xb6v.org (HTTP 200) |
-| Python | `py` | `py/4KAV.py` | ✅ 正常 | 367 | 🔞 成人 | https://4k-av.com (HTTP 200) |
-| Python | `py` | `py/怦然心动<18+>.py` | ✅ 正常 | 368 | 🔞 成人 | https://prshinezenx.blog (HTTP 200) |
-| Python | `py` | `py/独播库.py` | ✅ 正常 | 378 | 🎬 一般 | https://www.dbku.tv (HTTP 200) |
-| Python | `py` | `py/影巢.py` | ✅ 正常 | 380 | 🎬 一般 | https://yc.movie1080.online (HTTP 200) |
-| Python | `py` | `py/FoFo影院.py` | ✅ 正常 | 382 | 🎬 一般 | https://fofo22.com (HTTP 200) |
-| Python | `py` | `py/袋鼠影视.py` | ✅ 正常 | 393 | 🎬 一般 | https://dsystv.com (HTTP 200) |
-| Python | `py` | `py/VS影院.py` | ✅ 正常 | 399 | 🎬 一般 | https://www.vssdy.com (HTTP 200) |
-| Python | `py` | `py/爱瓜影视.py` | ✅ 正常 | 456 | 🎬 一般 | https://tvapi211.magicetech.com (HTTP 200) |
-| Python | `py` | `py/看剧AI.py` | ✅ 正常 | 504 | 🎬 一般 | https://kanju.ai (HTTP 200) |
-| Python | `py` | `py/开心短剧.py` | ✅ 正常 | 522 | 🎬 一般 | https://www.youtube.com (HTTP 200) |
-| Python | `py` | `py/huavod.py` | ✅ 正常 | 533 | 🎬 一般 | https://huavod.com (HTTP 200) |
-| Python | `py` | `py/短剧巴士.py` | ✅ 正常 | 537 | 🎬 一般 | https://www.duanju84.com (HTTP 200) |
-| Python | `py` | `py/饭搭子影视.py` | ✅ 正常 | 574 | 🎬 一般 | https://fdzys.com (HTTP 200) |
-| Python | `py` | `py/一起影视.py` | ✅ 正常 | 599 | 🎬 一般 | https://www.yiqiys.com (HTTP 200) |
-| Python | `py` | `py/泥视频.py` | ✅ 正常 | 608 | 🎬 一般 | https://www.nivod.cc (HTTP 200) |
-| Python | `py` | `py/视觉影院.py` | ✅ 正常 | 613 | 🎬 一般 | https://www.sypfjy.com (HTTP 200) |
-| Python | `py` | `py/saohuo.py` | ✅ 正常 | 622 | 🎬 一般 | https://shdy5.us (HTTP 200) |
-| Python | `py` | `py/4K影院.py` | ✅ 正常 | 658 | 🎬 一般 | https://www.4kvm.net (HTTP 200) |
-| Python | `py` | `py/骚火影视_v2.py` | ✅ 正常 | 728 | 🎬 一般 | https://shdy2.com (HTTP 200) |
-| Python | `py` | `py/香肠派对<18+>.py` | ✅ 正常 | 782 | 🔞 成人 | https://xiang512.xiang.party/xcpd (HTTP 200) |
-| Python | `py` | `py/多聚短剧.py` | ✅ 正常 | 783 | 🎬 一般 | https://hongguoduanju.com (HTTP 200) |
-| Python | `py` | `py/怦然心动1<18+>.py` | ✅ 正常 | 792 | 🔞 成人 | https://prshinezenx.blog (HTTP 200) |
-| Python | `py` | `py/蚕驰短剧.py` | ✅ 正常 | 794 | 🎬 一般 | https://carbonnine.com (HTTP 200) |
-| Python | `py` | `py/ZIP0影视.py` | ✅ 正常 | 797 | 🎬 一般 | https://zip0.com (HTTP 200) |
-| Python | `py` | `py/猫咪TV<18+>.py` | ✅ 正常 | 846 | 🔞 成人 | https://maomi66.cc (HTTP 200) |
-| Python | `py` | `py/芒果TV.py` | ✅ 正常 | 853 | 🎬 一般 | https://www.mgtv.com (HTTP 200) |
-| Python | `py` | `py/采集聚合.py` | ✅ 正常 | 864 | 🎬 一般 | http://caiji.dyttzyapi.com/api.php/provide/vod/from/dyttm3u8/at/json (HTTP 200) |
-| Python | `py` | `py/TOPTV<18+>.py` | ✅ 正常 | 898 | 🔞 成人 | https://toptv15.cyou (HTTP 200) |
-| Python | `py` | `py/618<18+>.py` | ✅ 正常 | 916 | 🔞 成人 | https://618041.xyz (HTTP 200) |
-| Python | `py` | `py/努努影院.py` | ✅ 正常 | 960 | 🎬 一般 | https://nnyy.la (HTTP 200) |
-| Python | `py` | `py/看剧AI19.py` | ✅ 正常 | 993 | 🎬 一般 | https://kanju19.com (HTTP 200) |
-| Python | `py` | `py/果果短剧.py` | ✅ 正常 | 1032 | 🎬 一般 | https://baidu.com.ifengying.cn (HTTP 200) |
-| Python | `py` | `py/神秘电影<18+>.py` | ✅ 正常 | 1035 | 🔞 成人 | https://h4ivs.sm431.vip (HTTP 200) |
-| Python | `py` | `py/shortfilm.py` | ✅ 正常 | 1058 | 🎬 一般 | https://hongguoduanju.com (HTTP 200) |
-| Python | `py` | `py/Xvd<18+>.py` | ✅ 正常 | 1066 | 🔞 成人 | https://www.xvideos.com (HTTP 200) |
-| Python | `py` | `py/苹果视频<18+>.py` | ✅ 正常 | 1085 | 🔞 成人 | https://618413.xyz (HTTP 200) |
-| Python | `py` | `py/275听书.py` | ✅ 正常 | 1093 | 🎬 一般 | https://www.i275.com (HTTP 200) |
-| Python | `py` | `py/Xhm<18+>.py` | ✅ 正常 | 1114 | 🔞 成人 | https://xhamster.com (HTTP 200) |
-| Python | `py` | `py/yinhuaone.py` | ✅ 正常 | 1138 | 🎬 一般 | https://www.yinhuaone.net (HTTP 200) |
-| Python | `py` | `py/君念影院.py` | ✅ 正常 | 1257 | 🎬 一般 | https://cj.lziapi.com (HTTP 200) |
-| Python | `py` | `py/短剧大全.py` | ✅ 正常 | 1269 | 🎬 一般 | https://lssy.net (HTTP 200) |
-| Python | `py` | `py/非凡资源.py` | ✅ 正常 | 1324 | 🎬 一般 | https://ffzy.tv (HTTP 200) |
-| Python | `py` | `py/威视TV.py` | ✅ 正常 | 1384 | 🎬 一般 | https://weishitv.xyz (HTTP 200) |
-| Python | `py` | `py/mifun.py` | ✅ 正常 | 1388 | 🎬 一般 | https://getcn.mymifun.com (HTTP 200) |
-| Python | `py` | `py/八戒影视.py` | ✅ 正常 | 1563 | 🎬 一般 | http://82.156.118.137:88 (HTTP 200) |
-| Python | `py` | `py/仙腾影院_v6.py` | ✅ 正常 | 1622 | 🎬 一般 | https://m.slwgb.com (HTTP 200) |
-| Python | `py` | `py/河马剧场.py` | ✅ 正常 | 1653 | 🎬 一般 | https://www.kuaikaw.cn (HTTP 200) |
-| Python | `py` | `py/美剧天堂.py` | ✅ 正常 | 1743 | 🎬 一般 | https://www.meijutt.cc (HTTP 200) |
-| Python | `py` | `py/acfun.py` | ✅ 正常 | 1753 | 🎬 一般 | https://www.acfun.cn (HTTP 200) |
-| Python | `py` | `py/如意影視_v9.py` | ✅ 正常 | 1768 | 🎬 一般 | https://www.rytv.tv (HTTP 200) |
-| Python | `py` | `py/aigua.py` | ✅ 正常 | 1866 | 🎬 一般 | https://aigua8.com (HTTP 200) |
-| Python | `py` | `py/一席.py` | ✅ 正常 | 2043 | 🎬 一般 | https://yixi.tv/api/site/category (HTTP 200) |
-| Python | `py` | `py/撸一天<18+>.py` | ✅ 正常 | 2176 | 🔞 成人 | https://luyitian.com (HTTP 200) |
-| Python | `py` | `py/Pornhub<18+>.py` | ✅ 正常 | 2395 | 🔞 成人 | https://cn.pornhub.com (HTTP 200) |
-| Python | `py` | `py/优酷视频.py` | ✅ 正常 | 2417 | 🎬 一般 | https://www.youku.com (HTTP 200) |
-| Python | `py` | `py/熊猫视频<18+>.py` | ✅ 正常 | 2633 | 🔞 成人 | https://www.88xff.com/home.html (HTTP 200) |
-| Python | `py` | `py/一起刷.py` | ✅ 正常 | 2877 | 🎬 一般 | https://yqs1.app (HTTP 200) |
-| Python | `py` | `py/MiFun动漫.py` | ✅ 正常 | 2975 | 🎬 一般 | http://get.mymifun.com (HTTP 200) |
-| Python | `py` | `py/咸鱼影视.py` | ✅ 正常 | 3314 | 🎬 一般 | https://www.jxw888.cn (HTTP 200) |
-| Python | `py` | `py/界影视.py` | ✅ 正常 | 3464 | 🎬 一般 | https://www.hkybqufgh.com (HTTP 200) |
-| Python | `py` | `py/七味.py` | ✅ 正常 | 3493 | 🎬 一般 | https://115.com/web/lixian (HTTP 200) |
-| Python | `py` | `py/短剧聚合.py` | ✅ 正常 | 6454 | 🎬 一般 | https://api.drama.9ddm.com (HTTP 200) |
-| Python | `py` | `py/可可影視.py` | ✅ 正常 | 11314 | 🎬 一般 | https://www.kkys20.com (HTTP 200) |
+| Python | `py` | `py/小鸭子看看.py` | ✅ 正常 | 101 | 🎬 一般 | https://xiaoyakankan.com (HTTP 200) |
+| Python | `py` | `py/袋鼠影视.py` | ✅ 正常 | 111 | 🎬 一般 | https://dsystv.com (HTTP 200) |
+| Python | `py` | `py/多瑙影院.py` | ✅ 正常 | 121 | 🎬 一般 | https://dnvod.org (HTTP 200) |
+| Python | `py` | `py/麻豆社<18+>.py` | ✅ 正常 | 129 | 🔞 成人 | https://madou.club (HTTP 200) |
+| Python | `py` | `py/怦然心动<18+>.py` | ✅ 正常 | 131 | 🔞 成人 | https://prshinezenx.blog (HTTP 200) |
+| Python | `py` | `py/星梦Asmr<18+>.py` | ✅ 正常 | 136 | 🔞 成人 | https://www.asmrzy.top (HTTP 200) |
+| Python | `py` | `py/低端影视.py` | ✅ 正常 | 139 | 🎬 一般 | https://www.ddys24.com (HTTP 200) |
+| Python | `py` | `py/oule.py` | ✅ 正常 | 159 | 🎬 一般 | https://www.olevod.one (HTTP 200) |
+| Python | `py` | `py/8kvod.py` | ✅ 正常 | 173 | 🎬 一般 | https://www.8kvod.com (HTTP 200) |
+| Python | `py` | `py/茄子精品v3<18+>.py` | ✅ 正常 | 186 | 🔞 成人 | https://xtu.qzjp6.ink (HTTP 200) |
+| Python | `py` | `py/歪比巴卜.py` | ✅ 正常 | 194 | 🎬 一般 | https://wbbb1.com (HTTP 200) |
+| Python | `py` | `py/独播库.py` | ✅ 正常 | 195 | 🎬 一般 | https://www.dbku.tv (HTTP 200) |
+| Python | `py` | `py/搜剧AI.py` | ✅ 正常 | 197 | 🎬 一般 | https://souju.ai (HTTP 200) |
+| Python | `py` | `py/6v.py` | ✅ 正常 | 223 | 🎬 一般 | https://www.xb6v.org (HTTP 200) |
+| Python | `py` | `py/多多影视.py` | ✅ 正常 | 226 | 🎬 一般 | https://323433ssdfd.top (HTTP 200) |
+| Python | `py` | `py/FoFo影院.py` | ✅ 正常 | 227 | 🎬 一般 | https://fofo22.com (HTTP 200) |
+| Python | `py` | `py/VS影院.py` | ✅ 正常 | 246 | 🎬 一般 | https://www.vssdy.com (HTTP 200) |
+| Python | `py` | `py/duoduo.py` | ✅ 正常 | 252 | 🎬 一般 | https://duoduosdf12223234334.top (HTTP 200) |
+| Python | `py` | `py/ppnix.py` | ✅ 正常 | 259 | 🎬 一般 | https://www.ppnix.com (HTTP 200) |
+| Python | `py` | `py/ZIP0影视.py` | ✅ 正常 | 261 | 🎬 一般 | https://zip0.com (HTTP 200) |
+| Python | `py` | `py/mjv011<18+>.py` | ✅ 正常 | 292 | 🔞 成人 | https://mjv011.com (HTTP 200) |
+| Python | `py` | `py/优视频.py` | ✅ 正常 | 300 | 🎬 一般 | https://api-h5.uvod.tv (HTTP 200) |
+| Python | `py` | `py/亚色影库<18+>.py` | ✅ 正常 | 314 | 🔞 成人 | https://www.yasetube.com (HTTP 200) |
+| Python | `py` | `py/茶杯狐.py` | ✅ 正常 | 329 | 🎬 一般 | https://citapa.com (HTTP 200) |
+| Python | `py` | `py/youtubelive_zb.py` | ✅ 正常 | 337 | 🎬 一般 | https://www.youtube.com/watch (HTTP 200) |
+| Python | `py` | `py/saohuo.py` | ✅ 正常 | 345 | 🎬 一般 | https://shdy5.us (HTTP 200) |
+| Python | `py` | `py/4KAV.py` | ✅ 正常 | 359 | 🔞 成人 | https://4k-av.com (HTTP 200) |
+| Python | `py` | `py/Mang.py` | ✅ 正常 | 367 | 🎬 一般 | https://www.mgtv.com (HTTP 200) |
+| Python | `py` | `py/aikanbot.py` | ✅ 正常 | 389 | 🎬 一般 | https://www1.aikanbot.com (HTTP 200) |
+| Python | `py` | `py/泥视频.py` | ✅ 正常 | 414 | 🎬 一般 | https://www.nivod.cc (HTTP 200) |
+| Python | `py` | `py/短剧巴士.py` | ✅ 正常 | 424 | 🎬 一般 | https://www.duanju84.com (HTTP 200) |
+| Python | `py` | `py/开心短剧.py` | ✅ 正常 | 449 | 🎬 一般 | https://www.youtube.com (HTTP 200) |
+| Python | `py` | `py/一起影视.py` | ✅ 正常 | 458 | 🎬 一般 | https://www.yiqiys.com (HTTP 200) |
+| Python | `py` | `py/看剧AI.py` | ✅ 正常 | 482 | 🎬 一般 | https://kanju.ai (HTTP 200) |
+| Python | `py` | `py/视觉影院.py` | ✅ 正常 | 511 | 🎬 一般 | https://www.sypfjy.com (HTTP 200) |
+| Python | `py` | `py/黃果短劇<18+>.py` | ✅ 正常 | 522 | 🔞 成人 | https://huangguodrama.ai (HTTP 200) |
+| Python | `py` | `py/看剧AI19.py` | ✅ 正常 | 538 | 🎬 一般 | https://kanju19.com (HTTP 200) |
+| Python | `py` | `py/柚子短劇v5<18+>.py` | ✅ 正常 | 546 | 🔞 成人 | https://youzidj.com (HTTP 200) |
+| Python | `py` | `py/huavod.py` | ✅ 正常 | 567 | 🎬 一般 | https://huavod.com (HTTP 200) |
+| Python | `py` | `py/影巢.py` | ✅ 正常 | 569 | 🎬 一般 | https://yc.movie1080.online (HTTP 200) |
+| Python | `py` | `py/猫咪TV<18+>.py` | ✅ 正常 | 572 | 🔞 成人 | https://maomi66.cc (HTTP 200) |
+| Python | `py` | `py/骚火影视_v2.py` | ✅ 正常 | 632 | 🎬 一般 | https://shdy2.com (HTTP 200) |
+| Python | `py` | `py/努努影院.py` | ✅ 正常 | 687 | 🎬 一般 | https://nnyy.la (HTTP 200) |
+| Python | `py` | `py/618<18+>.py` | ✅ 正常 | 692 | 🔞 成人 | https://618041.xyz (HTTP 200) |
+| Python | `py` | `py/果果短剧.py` | ✅ 正常 | 693 | 🎬 一般 | https://baidu.com.ifengying.cn (HTTP 200) |
+| Python | `py` | `py/采集聚合.py` | ✅ 正常 | 697 | 🎬 一般 | http://caiji.dyttzyapi.com/api.php/provide/vod/from/dyttm3u8/at/json (HTTP 200) |
+| Python | `py` | `py/275听书.py` | ✅ 正常 | 713 | 🎬 一般 | https://www.i275.com (HTTP 200) |
+| Python | `py` | `py/香肠派对<18+>.py` | ✅ 正常 | 715 | 🔞 成人 | https://xiang512.xiang.party/xcpd (HTTP 200) |
+| Python | `py` | `py/苹果视频<18+>.py` | ✅ 正常 | 728 | 🔞 成人 | https://618413.xyz (HTTP 200) |
+| Python | `py` | `py/4K影院.py` | ✅ 正常 | 733 | 🎬 一般 | https://www.4kvm.net (HTTP 200) |
+| Python | `py` | `py/蚕驰短剧.py` | ✅ 正常 | 744 | 🎬 一般 | https://carbonnine.com (HTTP 200) |
+| Python | `py` | `py/威视TV.py` | ✅ 正常 | 787 | 🎬 一般 | https://weishitv.xyz (HTTP 200) |
+| Python | `py` | `py/yinhuaone.py` | ✅ 正常 | 813 | 🎬 一般 | https://www.yinhuaone.net (HTTP 200) |
+| Python | `py` | `py/非凡资源.py` | ✅ 正常 | 843 | 🎬 一般 | https://ffzy.tv (HTTP 200) |
+| Python | `py` | `py/爱瓜影视.py` | ✅ 正常 | 858 | 🎬 一般 | https://tvapi211.magicetech.com (HTTP 200) |
+| Python | `py` | `py/神秘电影<18+>.py` | ✅ 正常 | 954 | 🔞 成人 | https://h4ivs.sm431.vip (HTTP 200) |
+| Python | `py` | `py/一席.py` | ✅ 正常 | 964 | 🎬 一般 | https://yixi.tv/api/site/category (HTTP 200) |
+| Python | `py` | `py/TOPTV<18+>.py` | ✅ 正常 | 980 | 🔞 成人 | https://toptv15.cyou (HTTP 200) |
+| Python | `py` | `py/芒果TV.py` | ✅ 正常 | 1017 | 🎬 一般 | https://www.mgtv.com (HTTP 200) |
+| Python | `py` | `py/Xvd<18+>.py` | ✅ 正常 | 1088 | 🔞 成人 | https://www.xvideos.com (HTTP 200) |
+| Python | `py` | `py/河马剧场.py` | ✅ 正常 | 1098 | 🎬 一般 | https://www.kuaikaw.cn (HTTP 200) |
+| Python | `py` | `py/君念影院.py` | ✅ 正常 | 1132 | 🎬 一般 | https://cj.lziapi.com (HTTP 200) |
+| Python | `py` | `py/mifun.py` | ✅ 正常 | 1147 | 🎬 一般 | https://getcf.mymifun.com (HTTP 200) |
+| Python | `py` | `py/acfun.py` | ✅ 正常 | 1196 | 🎬 一般 | https://www.acfun.cn (HTTP 200) |
+| Python | `py` | `py/Xhm<18+>.py` | ✅ 正常 | 1242 | 🔞 成人 | https://xhamster.com (HTTP 200) |
+| Python | `py` | `py/MiFun动漫.py` | ✅ 正常 | 1326 | 🎬 一般 | https://getcf.mymifun.com (HTTP 200) |
+| Python | `py` | `py/美剧天堂.py` | ✅ 正常 | 1449 | 🎬 一般 | https://www.meijutt.cc (HTTP 200) |
+| Python | `py` | `py/饭搭子影视.py` | ✅ 正常 | 1491 | 🎬 一般 | https://fdzys.com (HTTP 200) |
+| Python | `py` | `py/仙腾影院_v6.py` | ✅ 正常 | 1502 | 🎬 一般 | https://m.slwgb.com (HTTP 200) |
+| Python | `py` | `py/优酷视频.py` | ✅ 正常 | 1735 | 🎬 一般 | https://www.youku.com (HTTP 200) |
+| Python | `py` | `py/如意影視_v9.py` | ✅ 正常 | 1767 | 🎬 一般 | https://www.rytv.tv (HTTP 200) |
+| Python | `py` | `py/熊猫视频<18+>.py` | ✅ 正常 | 1877 | 🔞 成人 | https://www.88xff.com/home.html (HTTP 200) |
+| Python | `py` | `py/一起刷.py` | ✅ 正常 | 1998 | 🎬 一般 | https://yqs1.app (HTTP 200) |
+| Python | `py` | `py/多聚短剧.py` | ✅ 正常 | 2056 | 🎬 一般 | https://hongguoduanju.com (HTTP 200) |
+| Python | `py` | `py/咸鱼影视.py` | ✅ 正常 | 2075 | 🎬 一般 | https://www.jxw888.cn (HTTP 200) |
+| Python | `py` | `py/七味.py` | ✅ 正常 | 2369 | 🎬 一般 | https://115.com/web/lixian (HTTP 200) |
+| Python | `py` | `py/Pornhub<18+>.py` | ✅ 正常 | 2458 | 🔞 成人 | https://cn.pornhub.com (HTTP 200) |
+| Python | `py` | `py/八戒影视.py` | ✅ 正常 | 2664 | 🎬 一般 | http://82.156.118.137:88 (HTTP 200) |
+| Python | `py` | `py/shortfilm.py` | ✅ 正常 | 2824 | 🎬 一般 | https://hongguoduanju.com (HTTP 200) |
+| Python | `py` | `py/aigua.py` | ✅ 正常 | 3774 | 🎬 一般 | https://aigua8.com (HTTP 200) |
+| Python | `py` | `py/界影视.py` | ✅ 正常 | 4286 | 🎬 一般 | https://www.hkybqufgh.com (HTTP 200) |
+| Python | `py` | `py/短剧大全.py` | ✅ 正常 | 5469 | 🎬 一般 | https://lssy.net (HTTP 200) |
+| Python | `py` | `py/短剧聚合.py` | ✅ 正常 | 5525 | 🎬 一般 | https://api.drama.9ddm.com (HTTP 200) |
+| Python | `py` | `py/可可影視.py` | ✅ 正常 | 13249 | 🎬 一般 | https://www.kkys20.com (HTTP 200) |
