@@ -102,32 +102,58 @@ class Spider(Spider):
 
         return videos
 
-    def homeContent(self, filter):
+def homeContent(self, filter):
         html = self._fetch_html(self.home_url)
         soup = BeautifulSoup(html, "html.parser") if html else None
 
         classes = []
         seen_ids = set()
-        if soup:
-            for a in soup.select("header nav a, .head-main-nav a, nav a"):
-                name = a.get_text(" ", strip=True)
-                href = (a.get("href") or "").strip()
-                if not name or not href or len(name) > 12:
-                    continue
-                if href in ("#", "/") or href.startswith("javascript"):
-                    continue
-                full_href = urljoin(self.site_url, href)
-                if full_href.rstrip("/") == self.home_url.rstrip("/"):
-                    continue
-                if full_href.startswith(self.site_url) and full_href not in seen_ids:
-                    seen_ids.add(full_href)
-                    classes.append({"type_name": name, "type_id": full_href})
+        seen_names = set()
 
-        if not classes:
-            classes = [
-                {"type_name": "電影", "type_id": f"{self.site_url}/movies/"},
-                {"type_name": "影集", "type_id": f"{self.site_url}/tvshows/"},
+        def add_class(name, href):
+            name = " ".join((name or "").split()).strip()
+            href = (href or "").strip()
+            if not name or not href or len(name) > 20:
+                return
+            if href in ("#", "/") or href.startswith(("javascript:", "mailto:", "#")):
+                return
+            if name in ("首頁", "首页", "Home", "登入", "登录", "註冊", "注册", "留言", "DMCA"):
+                return
+            full_href = urljoin(self.site_url, href)
+            if not full_href.startswith(self.site_url):
+                return
+            if full_href not in seen_ids and name not in seen_names:
+                seen_ids.add(full_href)
+                seen_names.add(name)
+                classes.append({"type_name": name, "type_id": full_href})
+
+        if soup:
+            # 擴大抓取主導覽、子選單、類型/分類區塊
+            selectors = [
+                "header nav a",
+                ".head-main-nav a",
+                ".head-main-nav ul li a",
+                "nav a",
+                ".genres a",
+                ".sgeneros a",
+                ".dt_mainmeta nav a",
+                ".cat-item a",
+                ".menu-item a",
             ]
+            for sel in selectors:
+                for a in soup.select(sel):
+                    add_class(a.get_text(" ", strip=True), a.get("href"))
+
+        # 若抓到的分類太少，補充常見路徑保底（可依實際網址微調）
+        fallback_classes = [
+            ("電影", f"{self.site_url}/movies/"),
+            ("影集", f"{self.site_url}/tvshows/"),
+            ("動漫", f"{self.site_url}/anime/"),
+            ("綜藝", f"{self.site_url}/综艺/"),
+        ]
+        if len(classes) <= 2:
+            for name, url in fallback_classes:
+                add_class(name, url)
 
         return {"class": classes, "filters": {}}
 
