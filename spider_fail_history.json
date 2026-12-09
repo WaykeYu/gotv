@@ -1,8 +1,4 @@
 {
-  "py/毒蛇.py": {
-    "first_fail_date": "2026-12-09",
-    "last_fail_date": "2026-12-09"
-  },
   "py/oule.py": {
     "first_fail_date": "2026-12-09",
     "last_fail_date": "2026-12-09"
@@ -12,14 +8,6 @@
     "last_fail_date": "2026-12-09"
   },
   "collect/创享資源.json": {
-    "first_fail_date": "2026-12-09",
-    "last_fail_date": "2026-12-09"
-  },
-  "js/xiaosa/XBPQ/雪糕影视.json": {
-    "first_fail_date": "2026-12-09",
-    "last_fail_date": "2026-12-09"
-  },
-  "js/s/雪糕影视.json": {
     "first_fail_date": "2026-12-09",
     "last_fail_date": "2026-12-09"
   }
