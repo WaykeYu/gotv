@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 大马猴影视 - 精简正式版（修复 401/SPA 降级结构，移除 UI 除错标示）
+# 大马猴影视 - 方式 A：优先走 /api.php/app/ 签名接口，失败再回退 web 接口
 
 import sys
 sys.path.append('..')
@@ -107,7 +107,7 @@ class Spider(Spider):
                     if site:
                         self.host = str(site).split(',')[0].strip().rstrip('/')
                     self.web_sign = str(ext.get('web-sign') or ext.get('web_sign') or self.web_sign).strip()
-                    self.x_client = str(ext.get('x-client') or ext.get('x_client') or self.x_client).strip()
+                    self.x_client = str(ext.get('x-client') or ext.get('x-client') or ext.get('x_client') or self.x_client).strip()
                     if 'pic_proxy' in ext:
                         self._use_pic_proxy = bool(ext.get('pic_proxy'))
         except Exception:
@@ -263,12 +263,30 @@ class Spider(Spider):
         except Exception:
             return {}
 
-    def _api_get(self, path, params=None, referer=''):
+    def _build_url(self, path, params=None):
         self._ensure_ready()
         clean_params = {k: v for k, v in (params or {}).items() if v is not None and str(v) != ''}
         qs = urlencode(clean_params, doseq=True)
-        url = f"{self.host}{path}?{qs}" if qs else f"{self.host}{path}"
+        return f"{self.host}{path}?{qs}" if qs else f"{self.host}{path}"
+
+    def _app_get(self, path, params=None):
+        url = self._build_url(path, params=params)
+        return self._fetch_json(url, self._app_headers(), timeout=12)
+
+    def _api_get(self, path, params=None, referer=''):
+        url = self._build_url(path, params=params)
         return self._fetch_json(url, self._web_headers(referer), timeout=12)
+
+    def _fetch_first_non_empty(self, calls):
+        """依序嘗試多組 (mode, path, params, referer)，回傳第一份有有效資料的回應"""
+        last_resp = {}
+        for mode, path, params, referer in calls:
+            resp = self._app_get(path, params) if mode == 'app' else self._api_get(path, params, referer)
+            if isinstance(resp, dict) and resp:
+                last_resp = resp
+            if self._as_list(resp):
+                return resp
+        return last_resp
 
     def _clean_text(self, s):
         s = HTML_TAG_RE.sub(' ', str(s or '')).replace('&nbsp;', ' ')
@@ -417,11 +435,12 @@ class Spider(Spider):
 
     def homeVideoContent(self):
         self._ensure_ready()
-        resp = self._api_get(
-            '/api.php/web/filter/vod',
-            {'type_id': '23', 'page': '1', 'sort': 'hits'},
-            f"{self.host}/type/23",
-        )
+        referer = f"{self.host}/type/23"
+        resp = self._fetch_first_non_empty([
+            ('app', '/api.php/app/filter/vod', {'type_id': '23', 'page': '1', 'sort': 'hits'}, referer),
+            ('app', '/api.php/app/vod/list', {'type_id': '23', 'page': '1', 'sort': 'hits'}, referer),
+            ('web', '/api.php/web/filter/vod', {'type_id': '23', 'page': '1', 'sort': 'hits'}, referer),
+        ])
         videos = self._vod_list(resp)
         if not videos:
             html = self._fetch_text(self.host + '/', self._html_headers())
@@ -437,12 +456,13 @@ class Spider(Spider):
 
         real_tid = TID_MAP.get(str(tid), str(tid))
         referer = f"{self.host}/type/{real_tid}"
+        params = {'type_id': real_tid, 'page': str(cur_page), 'sort': sort}
 
-        resp = self._api_get(
-            '/api.php/web/filter/vod',
-            {'type_id': real_tid, 'page': str(cur_page), 'sort': sort},
-            referer,
-        )
+        resp = self._fetch_first_non_empty([
+            ('app', '/api.php/app/filter/vod', params, referer),
+            ('app', '/api.php/app/vod/list', params, referer),
+            ('web', '/api.php/web/filter/vod', params, referer),
+        ])
         filtered_items = self._filter_items_by_category(resp, real_tid)
 
         if len(filtered_items) < 8 and self._as_list(resp):
@@ -452,11 +472,12 @@ class Spider(Spider):
                 if isinstance(x, dict)
             }
             for extra_page in range(cur_page + 1, cur_page + 3):
-                extra_resp = self._api_get(
-                    '/api.php/web/filter/vod',
-                    {'type_id': real_tid, 'page': str(extra_page), 'sort': sort},
-                    referer,
-                )
+                extra_params = {'type_id': real_tid, 'page': str(extra_page), 'sort': sort}
+                extra_resp = self._fetch_first_non_empty([
+                    ('app', '/api.php/app/filter/vod', extra_params, referer),
+                    ('app', '/api.php/app/vod/list', extra_params, referer),
+                    ('web', '/api.php/web/filter/vod', extra_params, referer),
+                ])
                 for item in self._filter_items_by_category(extra_resp, real_tid):
                     vid = str(item.get('vod_id') or item.get('id') or '')
                     if vid and vid not in seen_ids:
@@ -504,14 +525,18 @@ class Spider(Spider):
             return {'list': [], 'page': cur_page}
 
         referer = f"{self.host}/search?keyword={quote(wd)}"
-        paths = [
-            ('/api.php/web/search/vod', {'wd': wd, 'page': str(cur_page)}),
-            ('/api.php/web/vod/search', {'wd': wd, 'page': str(cur_page)}),
-            ('/api.php/web/search', {'wd': wd, 'page': str(cur_page)}),
-            ('/api.php/web/filter/vod', {'keyword': wd, 'page': str(cur_page), 'sort': 'hits'}),
+        calls = [
+            ('app', '/api.php/app/search/vod', {'wd': wd, 'page': str(cur_page)}, referer),
+            ('app', '/api.php/app/vod/search', {'wd': wd, 'page': str(cur_page)}, referer),
+            ('app', '/api.php/app/search', {'wd': wd, 'page': str(cur_page)}, referer),
+            ('app', '/api.php/app/filter/vod', {'keyword': wd, 'page': str(cur_page), 'sort': 'hits'}, referer),
+            ('web', '/api.php/web/search/vod', {'wd': wd, 'page': str(cur_page)}, referer),
+            ('web', '/api.php/web/vod/search', {'wd': wd, 'page': str(cur_page)}, referer),
+            ('web', '/api.php/web/search', {'wd': wd, 'page': str(cur_page)}, referer),
+            ('web', '/api.php/web/filter/vod', {'keyword': wd, 'page': str(cur_page), 'sort': 'hits'}, referer),
         ]
-        for path, params in paths:
-            resp = self._api_get(path, params, referer)
+        for mode, path, params, ref in calls:
+            resp = self._app_get(path, params) if mode == 'app' else self._api_get(path, params, ref)
             videos = self._vod_list(resp)
             if videos:
                 return {'list': videos, 'page': cur_page}
@@ -522,7 +547,12 @@ class Spider(Spider):
 
     def _first_detail(self, vid):
         referer = f"{self.host}/play/{vid}"
-        resp = self._api_get('/api.php/web/vod/get_detail', {'vod_id': str(vid)}, referer)
+        params = {'vod_id': str(vid)}
+        resp = self._fetch_first_non_empty([
+            ('app', '/api.php/app/vod/get_detail', params, referer),
+            ('app', '/api.php/app/vod/detail', params, referer),
+            ('web', '/api.php/web/vod/get_detail', params, referer),
+        ])
         arr = self._as_list(resp)
         if not arr and isinstance(resp, dict) and (resp.get('vod_id') or resp.get('vod_name')):
             return resp, resp
@@ -530,8 +560,15 @@ class Spider(Spider):
 
     def _aggregate_sources(self, vid):
         referer = f"{self.host}/play/{vid}"
-        for path in ('/api.php/web/internal/search_aggregate', '/api.php/web/search_aggregate'):
-            resp = self._api_get(path, {'vod_id': str(vid)}, referer)
+        params = {'vod_id': str(vid)}
+        paths = (
+            ('app', '/api.php/app/internal/search_aggregate'),
+            ('app', '/api.php/app/search_aggregate'),
+            ('web', '/api.php/web/internal/search_aggregate'),
+            ('web', '/api.php/web/search_aggregate'),
+        )
+        for mode, path in paths:
+            resp = self._app_get(path, params) if mode == 'app' else self._api_get(path, params, referer)
             arr = self._as_list(resp)
             if arr:
                 return [x for x in arr if isinstance(x, dict)]
