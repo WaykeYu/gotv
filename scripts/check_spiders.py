@@ -68,7 +68,7 @@ COLLECT_CODE1_REGEX = re.compile(r'''["']code["']\s*:\s*1\b''')
 
 # --- Collect 匯出全域模板（參考 box1.json）---
 COLLECT_BASE_TEMPLATE = {
-    "spider": "./jar/pro.jar",
+#   "spider": "./jar/xs.jar",
     "wallpaper": "./img/0.jpg",
     "disabled_wallpaper": "./img/0.jpg",
     "logo": "./img/pg.gif",
