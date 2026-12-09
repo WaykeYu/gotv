@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 大马猴影视 - 除错定位版（快速排查为何无片卡）
+# 大马猴影视 - yumilo 介面直接顯示狀態與數量除錯版
 
 import sys
 sys.path.append('..')
@@ -66,19 +66,16 @@ class _HTMLTextExtractor(HTMLParser):
 class Spider(Spider):
     def __init__(self):
         self.host = DEFAULT_HOST
-        self.classes = list(DEFAULT_CLASSES)
+        self.classes = [dict(c) for c in DEFAULT_CLASSES]
         self.web_sign = ''
         self.x_client = 'YOUR_PUBLIC_CLIENT_ID'
         self._use_pic_proxy = False
-        self._debug = True
+        self._ui_debug = True
+        self._last_probe_tag = ''
         self._app_device_id = self._gen_hex_id(16)
         self._detail_cache = {}
         self._cache_ttl = 120
         self._empty_cache_ttl = 10
-
-    def _log(self, msg):
-        if self._debug:
-            print(f'[大马猴DEBUG] {msg}')
 
     @staticmethod
     def _gen_hex_id(length=16):
@@ -112,15 +109,14 @@ class Spider(Spider):
                     if site:
                         self.host = str(site).split(',')[0].strip().rstrip('/')
                     self.web_sign = str(ext.get('web-sign') or ext.get('web_sign') or self.web_sign).strip()
-                    self.x_client = str(ext.get('x-client') or ext.get('x-client') or ext.get('x_client') or self.x_client).strip()
+                    self.x_client = str(ext.get('x-client') or ext.get('x_client') or self.x_client).strip()
                     if 'pic_proxy' in ext:
                         self._use_pic_proxy = bool(ext.get('pic_proxy'))
-                    if 'debug' in ext:
-                        self._debug = bool(ext.get('debug'))
-        except Exception as e:
-            self._log(f'init 解析异常: {e}')
+                    if 'ui_debug' in ext:
+                        self._ui_debug = bool(ext.get('ui_debug'))
+        except Exception:
+            pass
         self._ensure_ready()
-        self._log(f'host={self.host}, x_client={self.x_client}, has_sign={bool(self.web_sign)}')
         return None
 
     def _ensure_ready(self):
@@ -167,8 +163,7 @@ class Spider(Spider):
             if isinstance(resp_headers, dict):
                 content_type = resp_headers.get('Content-Type') or resp_headers.get('content-type') or content_type
             return [200, content_type, content]
-        except Exception as e:
-            self._log(f'图片代理失败: {raw_url} | {e}')
+        except Exception:
             return None
 
     def _normalize_pic(self, pic):
@@ -250,39 +245,52 @@ class Spider(Spider):
         except TypeError:
             return self.fetch(url, headers=headers)
 
-    def _fetch_text(self, url, headers, timeout=12, tag='请求'):
+    def _fetch_text_with_status(self, url, headers, timeout=12):
         try:
             r = self._call_fetch(url, headers=headers, timeout=timeout)
             status = getattr(r, 'status_code', None)
+            if status is None and isinstance(r, (list, tuple)) and len(r) >= 1:
+                status = r[0]
             raw = getattr(r, 'text', None)
+            if raw is None and isinstance(r, (list, tuple)) and len(r) >= 3:
+                raw = r[2]
             if raw is None:
                 raw = getattr(r, 'content', b'')
             if isinstance(raw, bytes):
                 raw = raw.decode('utf-8', errors='ignore')
-            text = str(raw or '')
-            self._log(f'{tag} status={status} len={len(text)} url={url} preview={text[:220]!r}')
-            return text
+            return str(status if status is not None else 'OK'), str(raw or '')
         except Exception as e:
-            self._log(f'{tag}异常: {url} | {e}')
-            return ''
+            err_code = type(e).__name__[:8]
+            return f'ERR:{err_code}', ''
 
-    def _fetch_json(self, url, headers, timeout=12, tag='请求'):
-        raw = self._fetch_text(url, headers=headers, timeout=timeout, tag=tag)
+    def _fetch_text(self, url, headers, timeout=12):
+        _, text = self._fetch_text_with_status(url, headers=headers, timeout=timeout)
+        return text
+
+    def _fetch_json_with_status(self, url, headers, timeout=12):
+        status, raw = self._fetch_text_with_status(url, headers=headers, timeout=timeout)
         if not raw:
-            return {}
+            return status, {}
         try:
             parsed = json.loads(raw)
-            return parsed if isinstance(parsed, (dict, list)) else {}
-        except Exception as e:
-            self._log(f'{tag} JSON解析失败: {e}')
-            return {}
+            return status, (parsed if isinstance(parsed, (dict, list)) else {})
+        except Exception:
+            return f'{status}/JSON!', {}
 
-    def _api_get(self, path, params=None, referer=''):
+    def _fetch_json(self, url, headers, timeout=12):
+        _, data = self._fetch_json_with_status(url, headers=headers, timeout=timeout)
+        return data
+
+    def _api_get_with_status(self, path, params=None, referer=''):
         self._ensure_ready()
         clean_params = {k: v for k, v in (params or {}).items() if v is not None and str(v) != ''}
         qs = urlencode(clean_params, doseq=True)
         url = f"{self.host}{path}?{qs}" if qs else f"{self.host}{path}"
-        return self._fetch_json(url, self._web_headers(referer), timeout=12, tag='API')
+        return self._fetch_json_with_status(url, self._web_headers(referer), timeout=12)
+
+    def _api_get(self, path, params=None, referer=''):
+        _, data = self._api_get_with_status(path, params=params, referer=referer)
+        return data
 
     def _clean_text(self, s):
         s = HTML_TAG_RE.sub(' ', str(s or '')).replace('&nbsp;', ' ')
@@ -337,13 +345,12 @@ class Spider(Spider):
                 'vod_id': vid,
                 'vod_name': name,
                 'vod_pic': self._normalize_pic(pic),
-                'vod_remarks': '',
+                'vod_remarks': 'HTML' if self._ui_debug else '',
                 'vod_year': '',
                 'type_name': '',
                 'vod_area': '',
             })
 
-        self._log(f'_parse_html_cards 抓到 {len(results)} 张片卡')
         return results
 
     def _as_list(self, data):
@@ -427,21 +434,36 @@ class Spider(Spider):
     def _filter_items_by_category(self, data, real_tid):
         return [x for x in self._as_list(data) if self._category_match(x, real_tid)]
 
+    def _decorate_classes_with_debug(self, tag):
+        base = [dict(c) for c in DEFAULT_CLASSES]
+        if not self._ui_debug or not tag:
+            return base
+        for c in base:
+            c['type_name'] = f"{c['type_name']} [{tag}]"
+        return base
+
     def homeContent(self, filter):
-        return {'class': self.classes}
+        return {'class': self._decorate_classes_with_debug(self._last_probe_tag)}
 
     def homeVideoContent(self):
         self._ensure_ready()
-        resp = self._api_get(
+        api_status, resp = self._api_get_with_status(
             '/api.php/web/filter/vod',
             {'type_id': '23', 'page': '1', 'sort': 'hits'},
             f"{self.host}/type/23",
         )
-        videos = self._vod_list(resp)
+        api_videos = self._vod_list(resp)
+        videos = api_videos
+        html_status = '-'
+        html_count = 0
+
         if not videos:
-            html = self._fetch_text(self.host + '/', self._html_headers(), tag='首页HTML')
-            videos = self._parse_html_cards(html)
-        self._log(f'homeVideoContent 最終回傳 {len(videos)} 筆')
+            html_status, html = self._fetch_text_with_status(self.host + '/', self._html_headers())
+            html_videos = self._parse_html_cards(html)
+            html_count = len(html_videos)
+            videos = html_videos
+
+        self._last_probe_tag = f"A:{api_status}/{len(api_videos)}|H:{html_status}/{html_count}"
         return {'list': videos}
 
     def categoryContent(self, tid, pg, filter, extend):
@@ -454,7 +476,7 @@ class Spider(Spider):
         real_tid = TID_MAP.get(str(tid), str(tid))
         referer = f"{self.host}/type/{real_tid}"
 
-        resp = self._api_get(
+        api_status, resp = self._api_get_with_status(
             '/api.php/web/filter/vod',
             {'type_id': real_tid, 'page': str(cur_page), 'sort': sort},
             referer,
@@ -481,7 +503,10 @@ class Spider(Spider):
                 if len(filtered_items) >= 24:
                     break
 
-        videos = self._vod_list(filtered_items)
+        api_videos = self._vod_list(filtered_items)
+        videos = api_videos
+        html_status = '-'
+        html_count = 0
 
         if not videos:
             html_candidates = [
@@ -490,12 +515,15 @@ class Spider(Spider):
                 f"{self.host}/type/{real_tid}",
             ]
             for page_url in html_candidates:
-                html = self._fetch_text(page_url, self._html_headers(referer), tag='分类HTML')
-                videos = self._parse_html_cards(html)
-                if videos:
+                st, html = self._fetch_text_with_status(page_url, self._html_headers(referer))
+                html_status = st
+                html_videos = self._parse_html_cards(html)
+                if html_videos:
+                    html_count = len(html_videos)
+                    videos = html_videos
                     break
 
-        self._log(f'categoryContent tid={tid}->{real_tid} pg={cur_page} 最終回傳 {len(videos)} 筆')
+        self._last_probe_tag = f"A:{api_status}/{len(api_videos)}|H:{html_status}/{html_count}"
 
         pagecount = cur_page + 1 if videos else cur_page
         total = len(videos)
@@ -534,7 +562,7 @@ class Spider(Spider):
             if videos:
                 return {'list': videos, 'page': cur_page}
 
-        html = self._fetch_text(referer, self._html_headers(), tag='搜索HTML')
+        html = self._fetch_text(referer, self._html_headers())
         videos = self._parse_html_cards(html)
         return {'list': videos, 'page': cur_page}
 
@@ -681,7 +709,7 @@ class Spider(Spider):
             'vod_actor': self._clean_text(detail.get('vod_actor') or ''),
             'vod_director': self._clean_text(detail.get('vod_director') or ''),
             'vod_content': self._html2text(detail.get('vod_content') or ''),
-            'vod_play_from': '$$$'.join(shows),
+            'vod_play_from': '$$$',
             'vod_play_url': '$$$'.join(play_urls),
         }
         return {'list': [vod]}
@@ -736,7 +764,7 @@ class Spider(Spider):
         """优先使用 app 解码接口，失败再尝试 web 接口"""
         if play_from:
             app_url = f"{self.host}/api.php/app/decode/url/?url={quote(raw_url)}&vodFrom={quote(str(play_from))}"
-            data = self._fetch_json(app_url, self._app_headers(), timeout=10, tag='App解码')
+            data = self._fetch_json(app_url, self._app_headers(), timeout=10)
             link = self._extract_url(data)
             if link:
                 return link
