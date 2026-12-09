@@ -6,5 +6,9 @@
   "py/oule.py": {
     "first_fail_date": "2026-12-09",
     "last_fail_date": "2026-12-09"
+  },
+  "js/lx-music.js": {
+    "first_fail_date": "2026-12-09",
+    "last_fail_date": "2026-12-09"
   }
 }
