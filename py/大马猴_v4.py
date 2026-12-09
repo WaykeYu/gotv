@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 大马猴影视 - 支持 API + HTML 双模解析（适配防盗链图床与改版页面）
+# 大马猴影视 - 适配 group/card 网页结构 + API 双模解析 + 可选防盗链图片代理
 
 import sys
 sys.path.append('..')
@@ -9,7 +9,7 @@ import re
 import time
 import random
 import hashlib
-from urllib.parse import urlencode, quote, urljoin
+from urllib.parse import urlencode, quote, urljoin, unquote
 from html.parser import HTMLParser
 from base.spider import Spider
 
@@ -22,11 +22,12 @@ BIG_SITE_RE = re.compile(r'(v\.qq\.com|youku\.com|iqiyi\.com|mgtv\.com|bilibili\
 HTML_TAG_RE = re.compile(r'<[^>]+>')
 MULTI_SPACE_RE = re.compile(r'\s+')
 
-# 匹配网页版片卡链接与图片（支持 data-original / src / alt）
-CARD_LINK_RE = re.compile(
-    r'<a\b[^>]*href=["\']([^"\']*(?:/play/|/detail/|/voddetail/)[^"\']*)["\'][^>]*>(.*?)</a>',
+# 匹配 <a href="/play/216518" class="group/card ...">...</a>
+GROUP_CARD_RE = re.compile(
+    r'<a\b([^>]*href=["\'][^"\']*(?:/play/|/detail/|/voddetail/)\d+[^"\']*["\'][^>]*)>(.*?)</a>',
     re.I | re.S,
 )
+H4_TEXT_RE = re.compile(r'<h4\b[^>]*>(.*?)</h4>', re.I | re.S)
 IMG_TAG_RE = re.compile(r'<img\b([^>]+)>', re.I | re.S)
 ATTR_RE = re.compile(r'([\w-]+)\s*=\s*["\']([^"\']*)["\']', re.I)
 VOD_ID_IN_URL_RE = re.compile(r'(?:/play/|/detail/|/voddetail/)(\d+)', re.I)
@@ -69,6 +70,7 @@ class Spider(Spider):
         self.classes = list(DEFAULT_CLASSES)
         self.web_sign = ''
         self.x_client = 'YOUR_PUBLIC_CLIENT_ID'
+        self._use_pic_proxy = False
         self._app_device_id = self._gen_hex_id(16)
         self._detail_cache = {}
         self._cache_ttl = 120
@@ -107,6 +109,8 @@ class Spider(Spider):
                         self.host = str(site).split(',')[0].strip().rstrip('/')
                     self.web_sign = str(ext.get('web-sign') or ext.get('web_sign') or self.web_sign).strip()
                     self.x_client = str(ext.get('x-client') or ext.get('x_client') or self.x_client).strip()
+                    if 'pic_proxy' in ext:
+                        self._use_pic_proxy = bool(ext.get('pic_proxy'))
         except Exception as e:
             print(f'大马猴初始化扩展参数异常: {e}')
         self._ensure_ready()
@@ -129,22 +133,55 @@ class Spider(Spider):
     def manualVideoCheck(self):
         return False
 
+    def _pic_proxy_url(self, pic_url):
+        if not pic_url:
+            return ''
+        if not self._use_pic_proxy:
+            return pic_url
+        # 兼容常见 Spider 代理前缀写法，視殼端支援情況啟用
+        return f"proxy://do=pic&url={quote(pic_url, safe='')}"
+
     def localProxy(self, param):
-        return None
+        if not isinstance(param, dict):
+            return None
+        if param.get('do') != 'pic':
+            return None
+        raw_url = unquote(str(param.get('url') or '').strip())
+        if not raw_url.startswith(('http://', 'https://')):
+            return None
+        try:
+            headers = {
+                'User-Agent': UA_WEB,
+                'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+            }
+            r = self.fetch(raw_url, headers=headers, timeout=10)
+            content = getattr(r, 'content', None)
+            if not content:
+                return None
+            content_type = 'image/jpeg'
+            resp_headers = getattr(r, 'headers', None) or {}
+            if isinstance(resp_headers, dict):
+                content_type = resp_headers.get('Content-Type') or resp_headers.get('content-type') or content_type
+            return [200, content_type, content]
+        except Exception as e:
+            print(f'大马猴图片代理失败: {raw_url} | {e}')
+            return None
 
     def _normalize_pic(self, pic):
         p = str(pic or '').strip()
         if not p or p.startswith('data:image'):
             return ''
         if p.startswith('//'):
-            return 'https:' + p
-        if p.startswith('/'):
+            full = 'https:' + p
+        elif p.startswith('/'):
             self._ensure_ready()
-            return urljoin(self.host + '/', p.lstrip('/'))
-        if not p.startswith('http'):
+            full = urljoin(self.host + '/', p.lstrip('/'))
+        elif not p.startswith('http'):
             self._ensure_ready()
-            return urljoin(self.host + '/', p)
-        return p
+            full = urljoin(self.host + '/', p)
+        else:
+            full = p
+        return self._pic_proxy_url(full)
 
     def _web_headers(self, referer=''):
         self._ensure_ready()
@@ -248,13 +285,15 @@ class Spider(Spider):
             return self._clean_text(html)
 
     def _parse_html_cards(self, html_text):
-        """从网页 HTML 中提取片卡（兼容 data-original / src / alt 结构）"""
+        """从网页 HTML 中提取 group/card 片卡"""
         if not html_text:
             return []
         seen = set()
         results = []
 
-        for href, inner in CARD_LINK_RE.findall(html_text):
+        for link_attrs, inner in GROUP_CARD_RE.findall(html_text):
+            a_attrs = dict((k.lower(), v) for k, v in ATTR_RE.findall(link_attrs))
+            href = a_attrs.get('href', '')
             m_id = VOD_ID_IN_URL_RE.search(href)
             if not m_id:
                 continue
@@ -263,28 +302,29 @@ class Spider(Spider):
                 continue
 
             pic = ''
-            name = ''
+            img_alt = ''
             img_match = IMG_TAG_RE.search(inner)
             if img_match:
-                attrs = dict((k.lower(), v) for k, v in ATTR_RE.findall(img_match.group(1)))
+                i_attrs = dict((k.lower(), v) for k, v in ATTR_RE.findall(img_match.group(1)))
                 pic = (
-                    attrs.get('data-original')
-                    or attrs.get('data-src')
-                    or attrs.get('data-echo')
-                    or attrs.get('src')
+                    i_attrs.get('data-original')
+                    or i_attrs.get('data-src')
+                    or i_attrs.get('data-echo')
+                    or i_attrs.get('src')
                     or ''
                 )
-                name = attrs.get('alt') or attrs.get('title') or ''
+                img_alt = i_attrs.get('alt') or i_attrs.get('title') or ''
 
-            if not name:
-                name = self._clean_text(inner)
+            h4_match = H4_TEXT_RE.search(inner)
+            h4_text = self._clean_text(h4_match.group(1)) if h4_match else ''
+            name = h4_text or self._clean_text(img_alt)
             if not name:
                 continue
 
             seen.add(vid)
             results.append({
                 'vod_id': vid,
-                'vod_name': self._clean_text(name),
+                'vod_name': name,
                 'vod_pic': self._normalize_pic(pic),
                 'vod_remarks': '',
                 'vod_year': '',
@@ -430,7 +470,6 @@ class Spider(Spider):
 
         videos = self._vod_list(filtered_items)
 
-        # API 无片卡时降级抓网页列表
         if not videos:
             html_candidates = [
                 f"{self.host}/type/{real_tid}?page={cur_page}",
@@ -480,7 +519,6 @@ class Spider(Spider):
             if videos:
                 return {'list': videos, 'page': cur_page}
 
-        # 搜索接口无结果时降级抓搜索页 HTML
         html = self._fetch_text(referer, self._html_headers(), tag='搜索HTML')
         videos = self._parse_html_cards(html)
         return {'list': videos, 'page': cur_page}
