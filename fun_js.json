@@ -10,7 +10,7 @@
     },
     {
       "key": "js_欧乐影院",
-      "name": "[JS] 欧乐影院 (114ms)",
+      "name": "[JS] 欧乐影院 (101ms)",
       "type": 3,
       "api": "./js/欧乐影院.js",
       "searchable": 1,
@@ -20,7 +20,7 @@
     },
     {
       "key": "js_注视影视",
-      "name": "[JS] 注视影视 (179ms)",
+      "name": "[JS] 注视影视 (146ms)",
       "type": 3,
       "api": "./js/注视影视.js",
       "searchable": 1,
@@ -29,18 +29,8 @@
       "ext": "https://gaze.run"
     },
     {
-      "key": "js_嘀嗒影视",
-      "name": "[JS] 嘀嗒影视 (270ms)",
-      "type": 3,
-      "api": "./js/嘀嗒影视.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.didahd.pro"
-    },
-    {
       "key": "js_cilixiong",
-      "name": "[JS] cilixiong (340ms)",
+      "name": "[JS] cilixiong (299ms)",
       "type": 3,
       "api": "./js/cilixiong.js",
       "searchable": 1,
@@ -49,28 +39,18 @@
       "ext": "https://www.cilixiong.com"
     },
     {
-      "key": "js_B站",
-      "name": "[JS] B站 (966ms)",
+      "key": "js_嘀嗒影视",
+      "name": "[JS] 嘀嗒影视 (340ms)",
       "type": 3,
-      "api": "./js/B站.js",
+      "api": "./js/嘀嗒影视.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.bilibili.com"
-    },
-    {
-      "key": "js_央视频",
-      "name": "[JS] 央视频 (1167ms)",
-      "type": 3,
-      "api": "./js/央视频.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://m.yangshipin.cn"
+      "ext": "https://www.didahd.pro"
     },
     {
       "key": "js_xp天堂",
-      "name": "[JS] xp天堂 (1243ms)",
+      "name": "[JS] xp天堂 (626ms)",
       "type": 3,
       "api": "./js/ss/xp天堂.js",
       "searchable": 1,
@@ -84,6 +64,26 @@
       "type": 3,
       "api": "csp_XBPQ",
       "ext": "./js/xiaosa/XBPQ/农民影视.json"
+    },
+    {
+      "key": "js_B站",
+      "name": "[JS] B站 (919ms)",
+      "type": 3,
+      "api": "./js/B站.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.bilibili.com"
+    },
+    {
+      "key": "js_央视频",
+      "name": "[JS] 央视频 (1058ms)",
+      "type": 3,
+      "api": "./js/央视频.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://m.yangshipin.cn"
     }
   ],
   "parses": [
