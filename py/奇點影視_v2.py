@@ -32,18 +32,15 @@ except ImportError:
 
 
 class Spider(BaseSpider):
-    # 预编译常用正则
     _RE_SCRIPT_STYLE = re.compile(r'(?is)<script.*?</script>|<style.*?</style>')
     _RE_BR = re.compile(r'(?is)<br\s*/?>')
     _RE_TAGS = re.compile(r'(?is)<.*?>')
     _RE_SPACES = re.compile(r'\s+')
     _RE_PLAYER_AAAA = re.compile(r'(?:var\s+)?player_aaaa\s*=\s*(\{.*?\})\s*(?:</script>|;)', re.S)
+    _RE_M3U8_URL = re.compile(r'https?://[^\s"\'<>\\]+\.m3u8(?:\\?[^\s"\'<>\\]*)?', re.I)
 
-    # 新版片卡：<article class="home-feed-card">...</article>
     _RE_ARTICLE_CARD = re.compile(r'<article[^>]+class=["\'][^"\']*home-feed-card[^"\']*["\'][^>]*>(.*?)</article>', re.S)
-    # 兼容旧版卡片：<div class="...vod-item...">...</div>
     _RE_VOD_ITEM = re.compile(r'<div[^>]+class=["\'][^"\']*vod-item[^"\']*["\'][^>]*>(.*?)</div>\s*</a>\s*</div>', re.S)
-    # 通用链接块匹配（支持 /v/337960-v.html 与 /html/337960.html）
     _RE_CARD_LINK = re.compile(r'(<a[^>]+href=["\']/(?:v|html)/[^"\']+\.html["\'][\s\S]{0,1600}?</a>)', re.S)
     _RE_HREF_PATH = re.compile(r'href=["\'](/(?:v|html)/([^"\']+)\.html)["\']')
 
@@ -52,6 +49,15 @@ class Spider(BaseSpider):
         'https://www.qdys2.cc',
         'https://www.qdys1.cc',
     ]
+
+    PREFERRED_IMG_HOSTS = (
+        'okzyw',
+        'wsyzy',
+        'xiguazypic',
+        'zuidapic',
+        'youkupic',
+        'jinyingimage',
+    )
 
     def getName(self):
         return '奇点影视'
@@ -143,7 +149,12 @@ class Spider(BaseSpider):
         for cand in self._candidate_urls(url):
             try:
                 text = self._fetch_text(cand, headers=self._headers(referer or cand), timeout=timeout)
-                if len(text) > 1500 and '页面不存在' not in text and 'Cloudflare' not in text and 'Just a moment' not in text:
+                if (
+                    len(text) > 1500
+                    and '页面不存在' not in text
+                    and 'Cloudflare' not in text
+                    and 'Just a moment' not in text
+                ):
                     for h in self.hosts:
                         if cand.startswith(h) and h != self.host:
                             self.host = h
@@ -154,23 +165,48 @@ class Spider(BaseSpider):
                 continue
         return ''
 
-    def _extract_pic(self, block):
-        """提取封面图：过滤 data:image/svg 占位图，必要时从 data-image-fallbacks 取备用图"""
+    def _pick_best_fallback(self, fb_list):
+        valid = [u.strip() for u in fb_list if isinstance(u, str) and u.strip().startswith('http')]
+        if not valid:
+            return ''
+        for host_kw in self.PREFERRED_IMG_HOSTS:
+            for u in valid:
+                if host_kw in u:
+                    return u
+        return valid[0]
+
+    def _extract_pic(self, block, prefer_poster=False):
+        if not block:
+            return self.host + '/assets/brand/share-card.png'
+
+        target_block = block
+        if prefer_poster:
+            m_poster = re.search(
+                r'<img[^>]+(?:width=["\']240["\'][^>]+height=["\']360["\']|data-movie-image)[^>]*>',
+                block,
+                re.I,
+            )
+            if m_poster:
+                target_block = m_poster.group(0)
+
         for attr in ('data-original', 'data-src', 'src'):
-            val = self._raw_match(r'<img[^>]+%s=["\']([^"\']+)["\']' % attr, block)
+            val = self._raw_match(r'<img[^>]+%s=["\']([^"\']+)["\']' % attr, target_block)
             if val and not val.startswith('data:'):
                 return self._url(val)
 
-        # 若主 src 是 data:image/svg 占位图，尝试从 data-image-fallbacks JSON 数组取第一个有效 http 图
-        fb_raw = self._raw_match(r'data-image-fallbacks=["\']([^"\']+)["\']', block)
+        fb_raw = self._raw_match(r'data-image-fallbacks=["\']([^"\']+)["\']', target_block)
         if fb_raw:
             try:
                 fb_list = json.loads(fb_raw)
-                for item in fb_list:
-                    if isinstance(item, str) and item.startswith('http'):
-                        return item
+                best = self._pick_best_fallback(fb_list)
+                if best:
+                    return self._url(best)
             except Exception:
                 pass
+
+        if target_block is not block:
+            return self._extract_pic(block, prefer_poster=False)
+
         return self.host + '/assets/brand/share-card.png'
 
     def _json_player(self, html):
@@ -202,6 +238,18 @@ class Spider(BaseSpider):
     def _is_direct_media(self, url):
         lower = (url or '').lower()
         return any(ext in lower for ext in ('.m3u8', '.mp4', '.flv', '.mkv'))
+
+    def _extract_m3u8_from_html(self, html):
+        if not html:
+            return ''
+        unescaped = html.replace('\\/', '/')
+        for m in self._RE_M3U8_URL.finditer(unescaped):
+            candidate = unescape(m.group(0)).strip()
+            lower = candidate.lower()
+            if 'example.com' in lower or 'localhost' in lower:
+                continue
+            return candidate
+        return ''
 
     def _resolve_sniff_to_media(self, url):
         if not url or self._is_direct_media(url):
@@ -236,7 +284,7 @@ class Spider(BaseSpider):
             data = json.loads(res_text or '{}')
             media = (data.get('url') or '').replace('\\/', '/')
             if media and self._is_direct_media(media):
-                if '.m3u8' in media:
+                if '.m3u8' in media.lower():
                     media = self._resolve_m3u8_child(media, referer=page_url)
                 return media
         except Exception:
@@ -289,11 +337,8 @@ class Spider(BaseSpider):
         if self._home_cache and now - self._home_cache_time < 300:
             return {'list': self._home_cache}
 
-        # 新版首页本身包含各栏目 <section aria-label="电影">...<article class="home-feed-card">
-        # 优先直接抓首页，只需 1 次请求即可拿到全站推荐片卡，速度最快
         videos = self._parse_cards(self._txt(self.host + '/', timeout=10))
 
-        # 若首页片卡不足，再并发补充各分类第一页
         if len(videos) < 24:
             seen = {v['vod_id'] for v in videos}
             tids = ('1', '2', '3', '4', '7', '39')
@@ -348,12 +393,9 @@ class Spider(BaseSpider):
             return []
         videos, seen = [], set()
 
-        # 1. 优先匹配新版 <article class="home-feed-card">
         blocks = self._RE_ARTICLE_CARD.findall(html)
-        # 2. 兼容旧版 <div class="vod-item">
         if not blocks:
             blocks = self._RE_VOD_ITEM.findall(html)
-        # 3. 兜底匹配包含 /v/xxx.html 或 /html/xxx.html 的 <a> 标签块
         if not blocks:
             blocks = [m[0] for m in self._RE_CARD_LINK.findall(html)]
 
@@ -364,8 +406,6 @@ class Spider(BaseSpider):
             if not m:
                 continue
 
-            # full_path 例如 "/v/337960-v.html" 或 "/html/337960.html"
-            # 直接存完整路径作为 vod_id，避免丢失 "-v" / "-2025" 等后缀
             full_path = m.group(1)
             if full_path in seen:
                 continue
@@ -380,14 +420,13 @@ class Spider(BaseSpider):
             if not name or '广告' in name:
                 continue
 
-            pic = self._extract_pic(block)
+            pic = self._extract_pic(block, prefer_poster=False)
 
             remarks = (
                 self._match(r'<span[^>]+class=["\'][^"\']*home-feed-card-status[^"\']*["\'][^>]*>(.*?)</span>', block)
                 or self._match(r'<div[^>]+class=["\'][^"\']*poster-remarks[^"\']*["\'][^>]*>(.*?)</div>', block)
                 or self._match(r'<span[^>]+class=["\'][^"\']*pic-text[^"\']*["\'][^>]*>(.*?)</span>', block)
             )
-            # 若角标为空，可补充 meta 信息（如 "2026 · 动作,家庭..."）
             if not remarks:
                 remarks = self._match(r'<p[^>]+class=["\'][^"\']*home-feed-card-meta[^"\']*["\'][^>]*>(.*?)</p>', block)
 
@@ -445,12 +484,10 @@ class Spider(BaseSpider):
             if html:
                 break
 
-        # 优先使用统一卡片解析器（支持 <article class="home-feed-card">）
         videos = self._parse_cards(html)
         if videos:
             return {'list': videos}
 
-        # 兼容旧版搜索页 <h3> 列表结构
         seen = set()
         for m in re.finditer(
             r'<h3[^>]*>\s*<a[^>]+href=["\'](/(?:v|html)/[^"\']+\.html|/play/(\d+)-\d+-\d+\.html)["\'][^>]*>(.*?)</a>\s*</h3>',
@@ -472,7 +509,7 @@ class Spider(BaseSpider):
             videos.append({
                 'vod_id': vid,
                 'vod_name': name,
-                'vod_pic': self._extract_pic(block),
+                'vod_pic': self._extract_pic(block, prefer_poster=False),
                 'vod_remarks': self._match(r'<span[^>]+class=["\'][^"\']*(?:pic-text|home-feed-card-status)[^"\']*["\'][^>]*>(.*?)</span>', block),
             })
 
@@ -488,7 +525,6 @@ class Spider(BaseSpider):
         if not raw_id:
             return {'list': []}
 
-        # 兼容 "/v/337960-v.html"、"/html/337960.html" 以及纯数字 "337960"
         if raw_id.startswith('/'):
             detail_path = raw_id
         elif raw_id.startswith('http'):
@@ -504,7 +540,6 @@ class Spider(BaseSpider):
 
         detail_url = self.host + detail_path
         html = self._txt(detail_url, timeout=15)
-        # 若 /v/xxx-v.html 未命中且原本是纯数字，回退尝试 /html/xxx.html
         if not html and detail_path.startswith('/v/'):
             alt_path = f'/html/{vid}.html'
             html = self._txt(self.host + alt_path, timeout=15)
@@ -515,13 +550,12 @@ class Spider(BaseSpider):
             self._match(r'<h1[^>]*>(.*?)</h1>', html)
             or self._match(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', html)
         )
-        # 去除 og:title 可能带的站点后缀，如 "荒野丛林 - 奇点影视"
         if ' - ' in name:
             name = name.split(' - ')[0].strip()
 
         pic = self._match(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html)
-        if not pic or 'share-card.png' in pic:
-            pic = self._extract_pic(html)
+        if not pic or 'share-card.png' in pic or pic.startswith('data:'):
+            pic = self._extract_pic(html, prefer_poster=True)
 
         sub = self._match(r'<div[^>]+class=["\'][^"\']*(?:knowledge-sub|home-feed-card-meta)[^"\']*["\'][^>]*>(.*?)</div>', html)
         parts = [x.strip() for x in re.split(r'[·/]', sub) if x.strip()]
@@ -539,7 +573,8 @@ class Spider(BaseSpider):
         if not content:
             content = self._match(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', html)
 
-        # 查找播放页入口（兼容 /play/337960-1-1.html 或 /p/337960-1-1.html）
+        direct_m3u8 = self._extract_m3u8_from_html(html)
+
         first_play = (
             self._match(r'href=["\'](/(?:play|p)/%s-\d+-\d+\.html)["\']' % vid, html)
             or f'/play/{vid}-1-1.html'
@@ -607,10 +642,15 @@ class Spider(BaseSpider):
             eps = [(1, '正片')]
 
         play_from = [sname for _, sname in sources]
-        play_urls = [
-            '#'.join(f'{title}${vid}-{sid}-{nid}' for nid, title in eps)
-            for sid, _ in sources
-        ]
+        play_urls = []
+        for sid, _ in sources:
+            ep_items = []
+            for nid, title in eps:
+                ep_flag = f'{vid}-{sid}-{nid}'
+                if direct_m3u8 and sid == sources[0][0] and nid == eps[0][0]:
+                    ep_flag = f'{ep_flag}@@@{direct_m3u8}'
+                ep_items.append(f'{title}${ep_flag}')
+            play_urls.append('#'.join(ep_items))
 
         return {
             'list': [{
@@ -632,13 +672,30 @@ class Spider(BaseSpider):
 
     # ---------- 播放 ----------
     def playerContent(self, flag, id, vipFlags):
-        play_id = str(id or '').strip()
+        raw_play = str(id or '').strip()
         default_header = {
             'User-Agent': self.header['User-Agent'],
             'Referer': self.host + '/',
         }
-        if play_id == '__NO_DIRECT__':
+        if raw_play == '__NO_DIRECT__':
             return {'parse': 0, 'playUrl': '', 'url': '', 'header': default_header}
+
+        embedded_media = ''
+        if '@@@' in raw_play:
+            play_id, embedded_media = raw_play.split('@@@', 1)
+        else:
+            play_id = raw_play
+
+        if self._is_direct_media(play_id):
+            media_url = self._resolve_m3u8_child(play_id, referer=self.host + '/') if '.m3u8' in play_id.lower() else play_id
+            return {
+                'parse': 0,
+                'playUrl': '',
+                'url': media_url,
+                'header': default_header,
+                'format': 'application/x-mpegURL' if '.m3u8' in media_url.lower() else '',
+                'contentType': 'application/x-mpegURL' if '.m3u8' in media_url.lower() else '',
+            }
 
         if play_id.startswith('/'):
             path = play_id
@@ -654,6 +711,11 @@ class Spider(BaseSpider):
         data = self._json_player(html)
         url = self._decode_play_url(data)
 
+        if not self._is_direct_media(url):
+            found_m3u8 = self._extract_m3u8_from_html(html) or embedded_media
+            if found_m3u8:
+                url = found_m3u8
+
         parse = 0
         if url and not self._is_direct_media(url):
             resolved = self._resolve_sniff_to_media(url)
@@ -661,11 +723,11 @@ class Spider(BaseSpider):
                 url = resolved
             else:
                 parse = 1
-        if url and '.m3u8' in url:
+        if url and '.m3u8' in url.lower():
             url = self._resolve_m3u8_child(url, referer=play_url)
 
         final_url = url or play_url
-        is_m3u8 = '.m3u8' in final_url
+        is_m3u8 = '.m3u8' in final_url.lower()
         return {
             'parse': parse,
             'playUrl': '',
