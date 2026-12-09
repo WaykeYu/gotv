@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 大马猴影视 - 适配 group/card 网页结构 + API 双模解析 + 可选防盗链图片代理
+# 大马猴影视 - 除错定位版（快速排查为何无片卡）
 
 import sys
 sys.path.append('..')
@@ -22,7 +22,6 @@ BIG_SITE_RE = re.compile(r'(v\.qq\.com|youku\.com|iqiyi\.com|mgtv\.com|bilibili\
 HTML_TAG_RE = re.compile(r'<[^>]+>')
 MULTI_SPACE_RE = re.compile(r'\s+')
 
-# 匹配 <a href="/play/216518" class="group/card ...">...</a>
 GROUP_CARD_RE = re.compile(
     r'<a\b([^>]*href=["\'][^"\']*(?:/play/|/detail/|/voddetail/)\d+[^"\']*["\'][^>]*)>(.*?)</a>',
     re.I | re.S,
@@ -71,10 +70,15 @@ class Spider(Spider):
         self.web_sign = ''
         self.x_client = 'YOUR_PUBLIC_CLIENT_ID'
         self._use_pic_proxy = False
+        self._debug = True
         self._app_device_id = self._gen_hex_id(16)
         self._detail_cache = {}
         self._cache_ttl = 120
         self._empty_cache_ttl = 10
+
+    def _log(self, msg):
+        if self._debug:
+            print(f'[大马猴DEBUG] {msg}')
 
     @staticmethod
     def _gen_hex_id(length=16):
@@ -108,12 +112,15 @@ class Spider(Spider):
                     if site:
                         self.host = str(site).split(',')[0].strip().rstrip('/')
                     self.web_sign = str(ext.get('web-sign') or ext.get('web_sign') or self.web_sign).strip()
-                    self.x_client = str(ext.get('x-client') or ext.get('x_client') or self.x_client).strip()
+                    self.x_client = str(ext.get('x-client') or ext.get('x-client') or ext.get('x_client') or self.x_client).strip()
                     if 'pic_proxy' in ext:
                         self._use_pic_proxy = bool(ext.get('pic_proxy'))
+                    if 'debug' in ext:
+                        self._debug = bool(ext.get('debug'))
         except Exception as e:
-            print(f'大马猴初始化扩展参数异常: {e}')
+            self._log(f'init 解析异常: {e}')
         self._ensure_ready()
+        self._log(f'host={self.host}, x_client={self.x_client}, has_sign={bool(self.web_sign)}')
         return None
 
     def _ensure_ready(self):
@@ -138,13 +145,10 @@ class Spider(Spider):
             return ''
         if not self._use_pic_proxy:
             return pic_url
-        # 兼容常见 Spider 代理前缀写法，視殼端支援情況啟用
         return f"proxy://do=pic&url={quote(pic_url, safe='')}"
 
     def localProxy(self, param):
-        if not isinstance(param, dict):
-            return None
-        if param.get('do') != 'pic':
+        if not isinstance(param, dict) or param.get('do') != 'pic':
             return None
         raw_url = unquote(str(param.get('url') or '').strip())
         if not raw_url.startswith(('http://', 'https://')):
@@ -164,7 +168,7 @@ class Spider(Spider):
                 content_type = resp_headers.get('Content-Type') or resp_headers.get('content-type') or content_type
             return [200, content_type, content]
         except Exception as e:
-            print(f'大马猴图片代理失败: {raw_url} | {e}')
+            self._log(f'图片代理失败: {raw_url} | {e}')
             return None
 
     def _normalize_pic(self, pic):
@@ -215,7 +219,6 @@ class Spider(Spider):
         }
 
     def _app_headers(self):
-        """生成 app 接口需要的签名头（与 bubutv 一致）"""
         timestamp = str(int(time.time()))
         nonce = f"{random.randint(0, 999):03d}"
         pkg = 'com.sunshine.tv'
@@ -241,17 +244,26 @@ class Spider(Spider):
             'x-update-id': '0245861b-2ebf-5524-389d-f983830651ec',
         }
 
+    def _call_fetch(self, url, headers, timeout=12):
+        try:
+            return self.fetch(url, headers=headers, timeout=timeout)
+        except TypeError:
+            return self.fetch(url, headers=headers)
+
     def _fetch_text(self, url, headers, timeout=12, tag='请求'):
         try:
-            r = self.fetch(url, headers=headers, timeout=timeout)
+            r = self._call_fetch(url, headers=headers, timeout=timeout)
+            status = getattr(r, 'status_code', None)
             raw = getattr(r, 'text', None)
             if raw is None:
                 raw = getattr(r, 'content', b'')
             if isinstance(raw, bytes):
                 raw = raw.decode('utf-8', errors='ignore')
-            return str(raw or '')
+            text = str(raw or '')
+            self._log(f'{tag} status={status} len={len(text)} url={url} preview={text[:220]!r}')
+            return text
         except Exception as e:
-            print(f'大马猴{tag}失败: {url} | {e}')
+            self._log(f'{tag}异常: {url} | {e}')
             return ''
 
     def _fetch_json(self, url, headers, timeout=12, tag='请求'):
@@ -262,7 +274,7 @@ class Spider(Spider):
             parsed = json.loads(raw)
             return parsed if isinstance(parsed, (dict, list)) else {}
         except Exception as e:
-            print(f'大马猴{tag}JSON解析失败: {url} | {e}')
+            self._log(f'{tag} JSON解析失败: {e}')
             return {}
 
     def _api_get(self, path, params=None, referer=''):
@@ -270,7 +282,7 @@ class Spider(Spider):
         clean_params = {k: v for k, v in (params or {}).items() if v is not None and str(v) != ''}
         qs = urlencode(clean_params, doseq=True)
         url = f"{self.host}{path}?{qs}" if qs else f"{self.host}{path}"
-        return self._fetch_json(url, self._web_headers(referer), timeout=12, tag='接口')
+        return self._fetch_json(url, self._web_headers(referer), timeout=12, tag='API')
 
     def _clean_text(self, s):
         s = HTML_TAG_RE.sub(' ', str(s or '')).replace('&nbsp;', ' ')
@@ -285,7 +297,6 @@ class Spider(Spider):
             return self._clean_text(html)
 
     def _parse_html_cards(self, html_text):
-        """从网页 HTML 中提取 group/card 片卡"""
         if not html_text:
             return []
         seen = set()
@@ -332,6 +343,7 @@ class Spider(Spider):
                 'vod_area': '',
             })
 
+        self._log(f'_parse_html_cards 抓到 {len(results)} 张片卡')
         return results
 
     def _as_list(self, data):
@@ -429,6 +441,7 @@ class Spider(Spider):
         if not videos:
             html = self._fetch_text(self.host + '/', self._html_headers(), tag='首页HTML')
             videos = self._parse_html_cards(html)
+        self._log(f'homeVideoContent 最終回傳 {len(videos)} 筆')
         return {'list': videos}
 
     def categoryContent(self, tid, pg, filter, extend):
@@ -481,6 +494,8 @@ class Spider(Spider):
                 videos = self._parse_html_cards(html)
                 if videos:
                     break
+
+        self._log(f'categoryContent tid={tid}->{real_tid} pg={cur_page} 最終回傳 {len(videos)} 筆')
 
         pagecount = cur_page + 1 if videos else cur_page
         total = len(videos)
