@@ -14,17 +14,32 @@ from html.parser import HTMLParser
 from base.spider import Spider
 
 
-VIDEO_EXT_RE = re.compile(r'\.(m3u8|mp4|flv|mkv|avi)(\?|#|$|\s)', re.I)
+UA_WEB = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36'
+UA_APP = 'okhttp/4.12.0'
+
+VIDEO_EXT_RE = re.compile(r'\.(m3u8|mp4|flv|mkv|avi|ts)(\?|#|$|\s)', re.I)
 BIG_SITE_RE = re.compile(r'(v\.qq\.com|youku\.com|iqiyi\.com|mgtv\.com|bilibili\.com)', re.I)
 HTML_TAG_RE = re.compile(r'<[^>]+>')
 MULTI_SPACE_RE = re.compile(r'\s+')
 
+DEFAULT_HOST = 'https://dmhyy.com'
+DEFAULT_CLASSES = [
+    {'type_id': '23', 'type_name': '电影'},
+    {'type_id': '22', 'type_name': '剧集'},
+    {'type_id': '24', 'type_name': '动漫'},
+    {'type_id': '25', 'type_name': '综艺'},
+]
+
+TID_MAP = {'1': '23', '2': '22', '3': '24', '4': '25'}
+
 CATEGORY_KEYWORDS = {
-    '23': ('电影', '动作片', '剧情片', '喜剧片'),
-    '22': ('剧集', '电视剧', '国产剧', '连续剧', '韩剧', '陆剧', '欧美剧', '日剧'),
-    '24': ('动漫', '动画', '国产动漫', '日韩动漫'),
-    '25': ('综艺', '真人秀'),
+    '23': ('电影', '动作片', '剧情片', '喜剧片', '科幻片', '爱情片', '恐怖片', '战争片'),
+    '22': ('剧集', '电视剧', '国产剧', '连续剧', '韩剧', '陆剧', '欧美剧', '日剧', '台剧', '港剧'),
+    '24': ('动漫', '动画', '国产动漫', '日韩动漫', '剧场版'),
+    '25': ('综艺', '真人秀', '晚会'),
 }
+
+MAX_CACHE_SIZE = 200
 
 
 class _HTMLTextExtractor(HTMLParser):
@@ -41,18 +56,14 @@ class _HTMLTextExtractor(HTMLParser):
 
 class Spider(Spider):
     def __init__(self):
-        self.host = 'https://dmhyy.com'
-        self.classes = [
-            {'type_id': '23', 'type_name': '电影'},
-            {'type_id': '22', 'type_name': '剧集'},
-            {'type_id': '24', 'type_name': '动漫'},
-            {'type_id': '25', 'type_name': '综艺'},
-        ]
+        self.host = DEFAULT_HOST
+        self.classes = list(DEFAULT_CLASSES)
         self.web_sign = ''
         self.x_client = 'YOUR_PUBLIC_CLIENT_ID'
         self._app_device_id = self._gen_hex_id(16)
         self._detail_cache = {}
         self._cache_ttl = 120
+        self._empty_cache_ttl = 10
 
     @staticmethod
     def _gen_hex_id(length=16):
@@ -61,8 +72,17 @@ class Spider(Spider):
     @staticmethod
     def _join_field(val, sep=','):
         if isinstance(val, list):
-            return sep.join(str(x).strip() for x in val if x)
+            return sep.join(str(x).strip() for x in val if x is not None and str(x).strip())
         return str(val or '').strip()
+
+    @staticmethod
+    def _safe_int(val, default=0):
+        try:
+            if val is None or val == '':
+                return default
+            return int(float(str(val).strip()))
+        except Exception:
+            return default
 
     def init(self, extend=''):
         try:
@@ -72,19 +92,21 @@ class Spider(Spider):
                 else:
                     text = str(extend).strip()
                     ext = json.loads(text) if text.startswith('{') else {'site': text}
-                site = ext.get('site') or ext.get('host') or ''
-                if site:
-                    self.host = str(site).split(',')[0].strip().rstrip('/')
-                self.web_sign = ext.get('web-sign') or ext.get('web_sign') or self.web_sign
-                self.x_client = ext.get('x-client') or ext.get('x_client') or self.x_client
-        except Exception:
-            pass
+                if isinstance(ext, dict):
+                    site = ext.get('site') or ext.get('host') or ''
+                    if site:
+                        self.host = str(site).split(',')[0].strip().rstrip('/')
+                    self.web_sign = str(ext.get('web-sign') or ext.get('web_sign') or self.web_sign).strip()
+                    self.x_client = str(ext.get('x-client') or ext.get('x_client') or self.x_client).strip()
+        except Exception as e:
+            print(f'大马猴初始化扩展参数异常: {e}')
+        self._ensure_ready()
         return None
 
     def _ensure_ready(self):
         if not getattr(self, 'host', ''):
-            self.host = 'https://dmhyy.com'
-        self.host = self.host.rstrip('/')
+            self.host = DEFAULT_HOST
+        self.host = str(self.host).strip().rstrip('/')
 
     def getName(self):
         return '大马猴影视'
@@ -104,7 +126,7 @@ class Spider(Spider):
     def _web_headers(self, referer=''):
         self._ensure_ready()
         headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
+            'User-Agent': UA_WEB,
             'Accept': 'application/json, text/plain, */*',
             'Accept-Language': 'zh-CN,zh;q=0.9',
             'Referer': referer or (self.host + '/'),
@@ -119,7 +141,7 @@ class Spider(Spider):
     def _play_headers(self, referer=''):
         self._ensure_ready()
         return {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
+            'User-Agent': UA_WEB,
             'Referer': referer or (self.host + '/'),
         }
 
@@ -137,7 +159,7 @@ class Spider(Spider):
             self._app_device_id = self._gen_hex_id(16)
 
         return {
-            'User-Agent': 'okhttp/4.12.0',
+            'User-Agent': UA_APP,
             'Accept': 'application/json',
             'x-aid': pkg,
             'x-ave': ver,
@@ -158,14 +180,18 @@ class Spider(Spider):
                 raw = getattr(r, 'content', b'')
             if isinstance(raw, bytes):
                 raw = raw.decode('utf-8', errors='ignore')
-            return json.loads(raw) if raw else {}
+            if not raw:
+                return {}
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, (dict, list)) else {}
         except Exception as e:
             print(f'大马猴{tag}失败: {url} | {e}')
             return {}
 
     def _api_get(self, path, params=None, referer=''):
         self._ensure_ready()
-        qs = urlencode(params or {}, doseq=True)
+        clean_params = {k: v for k, v in (params or {}).items() if v is not None and str(v) != ''}
+        qs = urlencode(clean_params, doseq=True)
         url = f"{self.host}{path}?{qs}" if qs else f"{self.host}{path}"
         return self._fetch_json(url, self._web_headers(referer), timeout=12, tag='接口')
 
@@ -213,11 +239,11 @@ class Spider(Spider):
             or ''
         )
         return {
-            'vod_id': str(vid),
+            'vod_id': str(vid).strip(),
             'vod_name': self._clean_text(name),
-            'vod_pic': str(item.get('vod_pic') or item.get('pic') or item.get('cover') or ''),
-            'vod_remarks': str(remarks),
-            'vod_year': str(item.get('vod_year') or ''),
+            'vod_pic': str(item.get('vod_pic') or item.get('pic') or item.get('cover') or '').strip(),
+            'vod_remarks': str(remarks).strip(),
+            'vod_year': str(item.get('vod_year') or '').strip(),
             'type_name': self._clean_text(item.get('type_name') or cls_text),
             'vod_area': self._clean_text(area_text),
         }
@@ -265,24 +291,20 @@ class Spider(Spider):
 
     def categoryContent(self, tid, pg, filter, extend):
         self._ensure_ready()
-        page = str(pg or '1')
-        sort = extend.get('sort') or extend.get('by') or 'hits' if isinstance(extend, dict) else 'hits'
+        cur_page = max(1, self._safe_int(pg, 1))
+        sort = 'hits'
+        if isinstance(extend, dict):
+            sort = str(extend.get('sort') or extend.get('by') or 'hits').strip() or 'hits'
 
-        tid_map = {'1': '23', '2': '22', '3': '24', '4': '25'}
-        real_tid = tid_map.get(str(tid), str(tid))
+        real_tid = TID_MAP.get(str(tid), str(tid))
         referer = f"{self.host}/type/{real_tid}"
 
         resp = self._api_get(
             '/api.php/web/filter/vod',
-            {'type_id': real_tid, 'page': page, 'sort': sort},
+            {'type_id': real_tid, 'page': str(cur_page), 'sort': sort},
             referer,
         )
         filtered_items = self._filter_items_by_category(resp, real_tid)
-
-        try:
-            cur_page = int(page)
-        except Exception:
-            cur_page = 1
 
         if len(filtered_items) < 8:
             seen_ids = {
@@ -307,11 +329,12 @@ class Spider(Spider):
         videos = self._vod_list(filtered_items)
         pagecount = cur_page + 1 if videos else cur_page
         total = len(videos)
-        limit = 24
+        limit = max(24, len(videos)) if videos else 24
+
         if isinstance(resp, dict):
-            pagecount = int(resp.get('pageCount') or resp.get('pagecount') or pagecount)
-            total = int(resp.get('total') or total)
-            limit = int(resp.get('limit') or limit)
+            pagecount = max(pagecount, self._safe_int(resp.get('pageCount') or resp.get('pagecount'), pagecount))
+            total = max(total, self._safe_int(resp.get('total'), total))
+            limit = max(limit, self._safe_int(resp.get('limit'), limit))
 
         return {
             'list': videos,
@@ -324,10 +347,7 @@ class Spider(Spider):
     def searchContent(self, key, quick, pg='1'):
         self._ensure_ready()
         wd = str(key or '').strip()
-        try:
-            cur_page = int(str(pg or '1'))
-        except Exception:
-            cur_page = 1
+        cur_page = max(1, self._safe_int(pg, 1))
         if not wd:
             return {'list': [], 'page': cur_page}
 
@@ -349,7 +369,9 @@ class Spider(Spider):
         referer = f"{self.host}/play/{vid}"
         resp = self._api_get('/api.php/web/vod/get_detail', {'vod_id': str(vid)}, referer)
         arr = self._as_list(resp)
-        return (arr[0] if arr else {}), resp
+        if not arr and isinstance(resp, dict) and (resp.get('vod_id') or resp.get('vod_name')):
+            return resp, resp
+        return (arr[0] if arr and isinstance(arr[0], dict) else {}), resp
 
     def _aggregate_sources(self, vid):
         referer = f"{self.host}/play/{vid}"
@@ -357,14 +379,27 @@ class Spider(Spider):
             resp = self._api_get(path, {'vod_id': str(vid)}, referer)
             arr = self._as_list(resp)
             if arr:
-                return arr
+                return [x for x in arr if isinstance(x, dict)]
         return []
 
+    def _prune_cache_if_needed(self):
+        if len(self._detail_cache) <= MAX_CACHE_SIZE:
+            return
+        oldest_keys = sorted(
+            self._detail_cache.keys(),
+            key=lambda k: self._detail_cache[k].get('ts', 0),
+        )[: len(self._detail_cache) - MAX_CACHE_SIZE]
+        for k in oldest_keys:
+            self._detail_cache.pop(k, None)
+
     def _get_cached_bundle(self, vid):
+        vid = str(vid)
         now = time.time()
         cached = self._detail_cache.get(vid)
-        if cached and (now - cached['ts']) < self._cache_ttl:
-            return cached['detail'], cached['raw'], cached['agg']
+        if cached:
+            ttl = self._cache_ttl if cached.get('detail') else self._empty_cache_ttl
+            if (now - cached.get('ts', 0)) < ttl:
+                return cached['detail'], cached['raw'], cached['agg']
 
         detail, raw = self._first_detail(vid)
         agg_sources = self._aggregate_sources(vid)
@@ -377,13 +412,34 @@ class Spider(Spider):
             'raw': raw,
             'agg': agg_sources,
         }
+        self._prune_cache_if_needed()
         return detail, raw, agg_sources
+
+    def _parse_episodes(self, urls_str, show_code, need_parse):
+        episodes = []
+        for idx, url_item in enumerate(str(urls_str or '').split('#'), start=1):
+            item = url_item.strip()
+            if not item:
+                continue
+            if '$' in item:
+                ep, raw_url = item.split('$', 1)
+                ep = ep.strip() or f"第{idx}集"
+                raw_url = raw_url.strip()
+            else:
+                ep = f"第{idx}集"
+                raw_url = item
+            if raw_url:
+                episodes.append(f"{ep}${show_code}@{need_parse}@{raw_url}")
+        return episodes
 
     def detailContent(self, ids):
         self._ensure_ready()
         if not ids:
             return {'list': []}
-        vid = str(ids[0])
+        vid = str(ids[0]).strip()
+        if not vid:
+            return {'list': []}
+
         detail, raw, agg_sources = self._get_cached_bundle(vid)
         if not detail:
             return {'list': []}
@@ -392,12 +448,12 @@ class Spider(Spider):
         if isinstance(raw, dict):
             for p in raw.get('vodplayer') or []:
                 if isinstance(p, dict) and p.get('from'):
-                    player_map[str(p['from'])] = p
+                    player_map[str(p['from']).strip()] = p
 
         shows = []
         play_urls = []
 
-        # 1. 聚合接口直链（优先，need_parse=0）
+        # 1. 聚合接口线路（优先；仅当明确为影片直链时标记 need_parse=0）
         if agg_sources:
             sorted_agg = sorted(
                 agg_sources,
@@ -406,57 +462,49 @@ class Spider(Spider):
                     str(s.get('site_name', '')),
                 ),
             )
-            for src in sorted_agg[:4]:
+            for idx, src in enumerate(sorted_agg[:4], start=1):
                 play_url = str(src.get('vod_play_url') or '').strip()
                 if not play_url:
                     continue
-                site_name = str(src.get('site_name') or src.get('external_display_name') or '聚合线路')
+                site_name = str(src.get('site_name') or src.get('external_display_name') or f"聚合线路{idx}").strip()
+                need_parse = 0 if (play_url.startswith('http') and self.isVideoFormat(play_url)) else 1
                 shows.append(site_name)
-                play_urls.append(f"1${site_name}@0@{play_url}")
+                play_urls.append(f"第1集${site_name}@{need_parse}@{play_url}")
 
         # 2. 详情自带线路
-        pf = str(detail.get('vod_play_from') or '')
-        pu = str(detail.get('vod_play_url') or '')
+        pf = str(detail.get('vod_play_from') or '').strip()
+        pu = str(detail.get('vod_play_url') or '').strip()
         if pf and pu:
-            for show_code, urls_str in zip(pf.split('$$$'), pu.split('$$$')):
+            pf_list = [x.strip() for x in pf.split('$$$')]
+            pu_list = [x.strip() for x in pu.split('$$$')]
+            for show_code, urls_str in zip(pf_list, pu_list):
+                if not show_code or not urls_str:
+                    continue
                 need_parse = 1
                 show_name = show_code
                 player = player_map.get(show_code)
                 if player:
-                    need_parse = int(player.get('decode_status', 1))
-                    p_show = str(player.get('show') or '')
+                    need_parse = 1 if self._safe_int(player.get('decode_status', 1), 1) != 0 else 0
+                    p_show = str(player.get('show') or '').strip()
                     if p_show and p_show.lower() != show_code.lower():
                         show_name = f"{p_show}\u2005({show_code})"
                 else:
-                    sample_url = urls_str.split('#')[0].split('$')[-1] if urls_str else ''
+                    sample_url = urls_str.split('#')[0].split('$')[-1].strip()
                     if sample_url.startswith('http') and self.isVideoFormat(sample_url):
                         need_parse = 0
 
-                episodes = []
-                for url_item in urls_str.split('#'):
-                    if '$' in url_item:
-                        ep, raw_url = url_item.split('$', 1)
-                        episodes.append(f"{ep}${show_code}@{need_parse}@{raw_url}")
+                episodes = self._parse_episodes(urls_str, show_code, need_parse)
                 if episodes:
                     shows.append(show_name)
                     play_urls.append('#'.join(episodes))
 
-        # 3. 兜底聚合线路
-        if not shows and agg_sources:
-            for src in agg_sources[:2]:
-                play_url = str(src.get('vod_play_url') or '').strip()
-                if play_url:
-                    name = str(src.get('site_name') or '线路')
-                    shows.append(name)
-                    play_urls.append(f"1${name}@0@{play_url}")
-
         vod = {
             'vod_id': vid,
             'vod_name': self._clean_text(detail.get('vod_name') or ''),
-            'vod_pic': str(detail.get('vod_pic') or ''),
-            'vod_remarks': str(detail.get('vod_remarks') or ''),
+            'vod_pic': str(detail.get('vod_pic') or '').strip(),
+            'vod_remarks': str(detail.get('vod_remarks') or '').strip(),
             'type_name': self._clean_text(detail.get('type_name') or self._join_field(detail.get('vod_class', ''))),
-            'vod_year': str(detail.get('vod_year') or ''),
+            'vod_year': str(detail.get('vod_year') or '').strip(),
             'vod_area': self._clean_text(self._join_field(detail.get('vod_area', ''))),
             'vod_actor': self._clean_text(detail.get('vod_actor') or ''),
             'vod_director': self._clean_text(detail.get('vod_director') or ''),
@@ -474,6 +522,11 @@ class Spider(Spider):
             'header': self._play_headers(),
         }
 
+    def _fallback_play_result(self, url):
+        if str(url).startswith('http') and not BIG_SITE_RE.search(str(url)) and self.isVideoFormat(url):
+            return self._direct_play_result(url)
+        return {'parse': 1, 'jx': 1, 'url': url}
+
     def playerContent(self, flag, id, vipFlags):
         self._ensure_ready()
         url = str(id or '').strip()
@@ -484,6 +537,10 @@ class Spider(Spider):
             parts = url.split('@', 2)
             if len(parts) == 3:
                 play_from, need_parse, raw_url = parts
+                raw_url = raw_url.strip()
+                if not raw_url:
+                    return {'parse': 0, 'url': ''}
+
                 if need_parse == '0':
                     if raw_url.startswith('http'):
                         return self._direct_play_result(raw_url)
@@ -492,26 +549,24 @@ class Spider(Spider):
                 decoded = self._try_decode(raw_url, play_from)
                 if decoded:
                     return self._direct_play_result(decoded)
-                if raw_url.startswith('http'):
-                    return self._direct_play_result(raw_url)
-                return {'parse': 1, 'jx': 1, 'url': raw_url}
+                return self._fallback_play_result(raw_url)
 
-        if url.startswith('http') and self.isVideoFormat(url):
+        if url.startswith('http') and self.isVideoFormat(url) and not BIG_SITE_RE.search(url):
             return self._direct_play_result(url)
 
         decoded = self._try_decode(url, None)
         if decoded:
             return self._direct_play_result(decoded)
 
-        return {'parse': 1, 'jx': 1, 'url': url}
+        return self._fallback_play_result(url)
 
     def _try_decode(self, raw_url, play_from=None):
         """优先使用 app 解码接口，失败再尝试 web 接口"""
         if play_from:
             app_url = f"{self.host}/api.php/app/decode/url/?url={quote(raw_url)}&vodFrom={quote(str(play_from))}"
             data = self._fetch_json(app_url, self._app_headers(), timeout=10, tag='App解码')
-            link = data.get('data', '') if isinstance(data, dict) else ''
-            if isinstance(link, str) and link.startswith('http'):
+            link = self._extract_url(data)
+            if link:
                 return link
 
         for key in ('url', 'play_url', 'vod_url'):
@@ -524,16 +579,21 @@ class Spider(Spider):
     def _extract_url(self, resp_data):
         """从解码响应中提取直链"""
         if isinstance(resp_data, str):
-            return resp_data if resp_data.startswith('http') else None
+            s = resp_data.strip()
+            return s if s.startswith('http') else None
         if isinstance(resp_data, dict):
             data = resp_data.get('data')
-            if isinstance(data, str) and data.startswith('http'):
-                return data
-            if isinstance(data, dict):
-                url = data.get('url') or data.get('play_url') or data.get('playUrl') or ''
-                if isinstance(url, str) and url.startswith('http'):
-                    return url
-            url = resp_data.get('url') or resp_data.get('play_url') or ''
-            if isinstance(url, str) and url.startswith('http'):
-                return url
+            if isinstance(data, str):
+                s = data.strip()
+                if s.startswith('http'):
+                    return s
+            elif isinstance(data, dict):
+                for k in ('url', 'play_url', 'playUrl', 'real_url'):
+                    val = data.get(k)
+                    if isinstance(val, str) and val.strip().startswith('http'):
+                        return val.strip()
+            for k in ('url', 'play_url', 'playUrl', 'real_url'):
+                val = resp_data.get(k)
+                if isinstance(val, str) and val.strip().startswith('http'):
+                    return val.strip()
         return None
