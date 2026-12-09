@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 大马猴影视 - 整合 bubutv 线路解析逻辑，实现直接播放（无需外置解析）
+# 大马猴影视 - 支持 API + HTML 双模解析（适配防盗链图床与改版页面）
 
 import sys
 sys.path.append('..')
@@ -9,7 +9,7 @@ import re
 import time
 import random
 import hashlib
-from urllib.parse import urlencode, quote
+from urllib.parse import urlencode, quote, urljoin
 from html.parser import HTMLParser
 from base.spider import Spider
 
@@ -21,6 +21,15 @@ VIDEO_EXT_RE = re.compile(r'\.(m3u8|mp4|flv|mkv|avi|ts)(\?|#|$|\s)', re.I)
 BIG_SITE_RE = re.compile(r'(v\.qq\.com|youku\.com|iqiyi\.com|mgtv\.com|bilibili\.com)', re.I)
 HTML_TAG_RE = re.compile(r'<[^>]+>')
 MULTI_SPACE_RE = re.compile(r'\s+')
+
+# 匹配网页版片卡链接与图片（支持 data-original / src / alt）
+CARD_LINK_RE = re.compile(
+    r'<a\b[^>]*href=["\']([^"\']*(?:/play/|/detail/|/voddetail/)[^"\']*)["\'][^>]*>(.*?)</a>',
+    re.I | re.S,
+)
+IMG_TAG_RE = re.compile(r'<img\b([^>]+)>', re.I | re.S)
+ATTR_RE = re.compile(r'([\w-]+)\s*=\s*["\']([^"\']*)["\']', re.I)
+VOD_ID_IN_URL_RE = re.compile(r'(?:/play/|/detail/|/voddetail/)(\d+)', re.I)
 
 DEFAULT_HOST = 'https://dmhyy.com'
 DEFAULT_CLASSES = [
@@ -123,6 +132,20 @@ class Spider(Spider):
     def localProxy(self, param):
         return None
 
+    def _normalize_pic(self, pic):
+        p = str(pic or '').strip()
+        if not p or p.startswith('data:image'):
+            return ''
+        if p.startswith('//'):
+            return 'https:' + p
+        if p.startswith('/'):
+            self._ensure_ready()
+            return urljoin(self.host + '/', p.lstrip('/'))
+        if not p.startswith('http'):
+            self._ensure_ready()
+            return urljoin(self.host + '/', p)
+        return p
+
     def _web_headers(self, referer=''):
         self._ensure_ready()
         headers = {
@@ -137,6 +160,15 @@ class Spider(Spider):
         if self.web_sign:
             headers['web-sign'] = self.web_sign
         return headers
+
+    def _html_headers(self, referer=''):
+        self._ensure_ready()
+        return {
+            'User-Agent': UA_WEB,
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+            'Accept-Language': 'zh-CN,zh;q=0.9',
+            'Referer': referer or (self.host + '/'),
+        }
 
     def _play_headers(self, referer=''):
         self._ensure_ready()
@@ -172,7 +204,7 @@ class Spider(Spider):
             'x-update-id': '0245861b-2ebf-5524-389d-f983830651ec',
         }
 
-    def _fetch_json(self, url, headers, timeout=12, tag='请求'):
+    def _fetch_text(self, url, headers, timeout=12, tag='请求'):
         try:
             r = self.fetch(url, headers=headers, timeout=timeout)
             raw = getattr(r, 'text', None)
@@ -180,12 +212,20 @@ class Spider(Spider):
                 raw = getattr(r, 'content', b'')
             if isinstance(raw, bytes):
                 raw = raw.decode('utf-8', errors='ignore')
-            if not raw:
-                return {}
+            return str(raw or '')
+        except Exception as e:
+            print(f'大马猴{tag}失败: {url} | {e}')
+            return ''
+
+    def _fetch_json(self, url, headers, timeout=12, tag='请求'):
+        raw = self._fetch_text(url, headers=headers, timeout=timeout, tag=tag)
+        if not raw:
+            return {}
+        try:
             parsed = json.loads(raw)
             return parsed if isinstance(parsed, (dict, list)) else {}
         except Exception as e:
-            print(f'大马猴{tag}失败: {url} | {e}')
+            print(f'大马猴{tag}JSON解析失败: {url} | {e}')
             return {}
 
     def _api_get(self, path, params=None, referer=''):
@@ -206,6 +246,53 @@ class Spider(Spider):
             return self._clean_text(parser.get_text())
         except Exception:
             return self._clean_text(html)
+
+    def _parse_html_cards(self, html_text):
+        """从网页 HTML 中提取片卡（兼容 data-original / src / alt 结构）"""
+        if not html_text:
+            return []
+        seen = set()
+        results = []
+
+        for href, inner in CARD_LINK_RE.findall(html_text):
+            m_id = VOD_ID_IN_URL_RE.search(href)
+            if not m_id:
+                continue
+            vid = m_id.group(1)
+            if vid in seen:
+                continue
+
+            pic = ''
+            name = ''
+            img_match = IMG_TAG_RE.search(inner)
+            if img_match:
+                attrs = dict((k.lower(), v) for k, v in ATTR_RE.findall(img_match.group(1)))
+                pic = (
+                    attrs.get('data-original')
+                    or attrs.get('data-src')
+                    or attrs.get('data-echo')
+                    or attrs.get('src')
+                    or ''
+                )
+                name = attrs.get('alt') or attrs.get('title') or ''
+
+            if not name:
+                name = self._clean_text(inner)
+            if not name:
+                continue
+
+            seen.add(vid)
+            results.append({
+                'vod_id': vid,
+                'vod_name': self._clean_text(name),
+                'vod_pic': self._normalize_pic(pic),
+                'vod_remarks': '',
+                'vod_year': '',
+                'type_name': '',
+                'vod_area': '',
+            })
+
+        return results
 
     def _as_list(self, data):
         if isinstance(data, list):
@@ -238,10 +325,20 @@ class Spider(Spider):
             or item.get('vod_year')
             or ''
         )
+        raw_pic = (
+            item.get('vod_pic')
+            or item.get('pic')
+            or item.get('cover')
+            or item.get('poster')
+            or item.get('img')
+            or item.get('thumb')
+            or item.get('data-original')
+            or ''
+        )
         return {
             'vod_id': str(vid).strip(),
             'vod_name': self._clean_text(name),
-            'vod_pic': str(item.get('vod_pic') or item.get('pic') or item.get('cover') or '').strip(),
+            'vod_pic': self._normalize_pic(raw_pic),
             'vod_remarks': str(remarks).strip(),
             'vod_year': str(item.get('vod_year') or '').strip(),
             'type_name': self._clean_text(item.get('type_name') or cls_text),
@@ -282,12 +379,17 @@ class Spider(Spider):
         return {'class': self.classes}
 
     def homeVideoContent(self):
+        self._ensure_ready()
         resp = self._api_get(
             '/api.php/web/filter/vod',
             {'type_id': '23', 'page': '1', 'sort': 'hits'},
             f"{self.host}/type/23",
         )
-        return {'list': self._vod_list(resp)}
+        videos = self._vod_list(resp)
+        if not videos:
+            html = self._fetch_text(self.host + '/', self._html_headers(), tag='首页HTML')
+            videos = self._parse_html_cards(html)
+        return {'list': videos}
 
     def categoryContent(self, tid, pg, filter, extend):
         self._ensure_ready()
@@ -306,7 +408,7 @@ class Spider(Spider):
         )
         filtered_items = self._filter_items_by_category(resp, real_tid)
 
-        if len(filtered_items) < 8:
+        if len(filtered_items) < 8 and self._as_list(resp):
             seen_ids = {
                 str(x.get('vod_id') or x.get('id') or '')
                 for x in filtered_items
@@ -327,6 +429,20 @@ class Spider(Spider):
                     break
 
         videos = self._vod_list(filtered_items)
+
+        # API 无片卡时降级抓网页列表
+        if not videos:
+            html_candidates = [
+                f"{self.host}/type/{real_tid}?page={cur_page}",
+                f"{self.host}/vodtype/{real_tid}-{cur_page}.html",
+                f"{self.host}/type/{real_tid}",
+            ]
+            for page_url in html_candidates:
+                html = self._fetch_text(page_url, self._html_headers(referer), tag='分类HTML')
+                videos = self._parse_html_cards(html)
+                if videos:
+                    break
+
         pagecount = cur_page + 1 if videos else cur_page
         total = len(videos)
         limit = max(24, len(videos)) if videos else 24
@@ -363,7 +479,11 @@ class Spider(Spider):
             videos = self._vod_list(resp)
             if videos:
                 return {'list': videos, 'page': cur_page}
-        return {'list': [], 'page': cur_page}
+
+        # 搜索接口无结果时降级抓搜索页 HTML
+        html = self._fetch_text(referer, self._html_headers(), tag='搜索HTML')
+        videos = self._parse_html_cards(html)
+        return {'list': videos, 'page': cur_page}
 
     def _first_detail(self, vid):
         referer = f"{self.host}/play/{vid}"
@@ -453,7 +573,6 @@ class Spider(Spider):
         shows = []
         play_urls = []
 
-        # 1. 聚合接口线路（优先；仅当明确为影片直链时标记 need_parse=0）
         if agg_sources:
             sorted_agg = sorted(
                 agg_sources,
@@ -471,7 +590,6 @@ class Spider(Spider):
                 shows.append(site_name)
                 play_urls.append(f"第1集${site_name}@{need_parse}@{play_url}")
 
-        # 2. 详情自带线路
         pf = str(detail.get('vod_play_from') or '').strip()
         pu = str(detail.get('vod_play_url') or '').strip()
         if pf and pu:
@@ -498,10 +616,11 @@ class Spider(Spider):
                     shows.append(show_name)
                     play_urls.append('#'.join(episodes))
 
+        raw_pic = detail.get('vod_pic') or detail.get('pic') or detail.get('cover') or ''
         vod = {
             'vod_id': vid,
             'vod_name': self._clean_text(detail.get('vod_name') or ''),
-            'vod_pic': str(detail.get('vod_pic') or '').strip(),
+            'vod_pic': self._normalize_pic(raw_pic),
             'vod_remarks': str(detail.get('vod_remarks') or '').strip(),
             'type_name': self._clean_text(detail.get('type_name') or self._join_field(detail.get('vod_class', ''))),
             'vod_year': str(detail.get('vod_year') or '').strip(),
