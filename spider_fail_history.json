@@ -1,18 +1,10 @@
 {
-  "py/oule.py": {
-    "first_fail_date": "2026-12-09",
-    "last_fail_date": "2026-12-09"
+  "py/Pornhub<18+>.py": {
+    "first_fail_date": "2026-12-10",
+    "last_fail_date": "2026-12-10"
   },
-  "js/lx-music.js": {
-    "first_fail_date": "2026-12-09",
-    "last_fail_date": "2026-12-09"
-  },
-  "collect/创享資源.json": {
-    "first_fail_date": "2026-12-09",
-    "last_fail_date": "2026-12-09"
-  },
-  "js/s/人人.json": {
-    "first_fail_date": "2026-12-09",
-    "last_fail_date": "2026-12-09"
+  "py/如意影視_v9.py": {
+    "first_fail_date": "2026-12-10",
+    "last_fail_date": "2026-12-10"
   }
 }

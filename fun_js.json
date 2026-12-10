@@ -2,15 +2,8 @@
   "spider": "./jar/xs.jar",
   "sites": [
     {
-      "key": "pronlulu",
-      "name": "pronlulu",
-      "type": 3,
-      "api": "csp_XBPQ",
-      "ext": "./js/ss/pronlulu.json"
-    },
-    {
       "key": "js_欧乐影院",
-      "name": "[JS] 欧乐影院 (122ms)",
+      "name": "[JS] 欧乐影院 (104ms)",
       "type": 3,
       "api": "./js/欧乐影院.js",
       "searchable": 1,
@@ -19,8 +12,15 @@
       "ext": "https://www.oleol.com"
     },
     {
+      "key": "pronlulu",
+      "name": "pronlulu",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/ss/pronlulu.json"
+    },
+    {
       "key": "js_注视影视",
-      "name": "[JS] 注视影视 (135ms)",
+      "name": "[JS] 注视影视 (167ms)",
       "type": 3,
       "api": "./js/注视影视.js",
       "searchable": 1,
@@ -29,10 +29,10 @@
       "ext": "https://gaze.run"
     },
     {
-      "key": "js_cilixiong",
-      "name": "[JS] cilixiong (313ms)",
+      "key": "js_cilixiongp",
+      "name": "[JS] cilixiongp (198ms)",
       "type": 3,
-      "api": "./js/cilixiong.js",
+      "api": "./js/cilixiongp.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
@@ -40,7 +40,7 @@
     },
     {
       "key": "js_嘀嗒影视",
-      "name": "[JS] 嘀嗒影视 (587ms)",
+      "name": "[JS] 嘀嗒影视 (400ms)",
       "type": 3,
       "api": "./js/嘀嗒影视.js",
       "searchable": 1,
@@ -49,18 +49,18 @@
       "ext": "https://www.didahd.pro"
     },
     {
-      "key": "js_xp天堂",
-      "name": "[JS] xp天堂 (748ms)",
+      "key": "js_央视频",
+      "name": "[JS] 央视频 (829ms)",
       "type": 3,
-      "api": "./js/ss/xp天堂.js",
+      "api": "./js/央视频.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://attack.bjidvlyog.com"
+      "ext": "https://m.yangshipin.cn"
     },
     {
       "key": "js_B站",
-      "name": "[JS] B站 (1137ms)",
+      "name": "[JS] B站 (1143ms)",
       "type": 3,
       "api": "./js/B站.js",
       "searchable": 1,
@@ -69,14 +69,14 @@
       "ext": "https://www.bilibili.com"
     },
     {
-      "key": "js_央视频",
-      "name": "[JS] 央视频 (1161ms)",
+      "key": "js_xp天堂",
+      "name": "[JS] xp天堂 (1397ms)",
       "type": 3,
-      "api": "./js/央视频.js",
+      "api": "./js/ss/xp天堂.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://m.yangshipin.cn"
+      "ext": "https://attack.bjidvlyog.com"
     },
     {
       "key": "农民影视",
