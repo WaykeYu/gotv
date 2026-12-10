@@ -3,8 +3,6 @@
   "name": "百度云 | 采集",
   "type": 1,
   "api": "https://api.apibdzy.com/api.php/provide/vod",
-  "playUrl": "https://jx.jxbdzyw.com/m3u8/?url=",
-  "ext": "proxy",
   "searchable": 1,
   "quickSearch": 1,
   "changeable": 1
