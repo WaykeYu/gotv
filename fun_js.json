@@ -2,8 +2,25 @@
   "spider": "./jar/xs.jar",
   "sites": [
     {
+      "key": "js_cilixiong",
+      "name": "[JS] cilixiong (93ms)",
+      "type": 3,
+      "api": "./js/cilixiong.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.cilixiong.com"
+    },
+    {
+      "key": "pronlulu",
+      "name": "pronlulu",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "ext": "./js/ss/pronlulu.json"
+    },
+    {
       "key": "js_欧乐影院",
-      "name": "[JS] 欧乐影院 (101ms)",
+      "name": "[JS] 欧乐影院 (126ms)",
       "type": 3,
       "api": "./js/欧乐影院.js",
       "searchable": 1,
@@ -20,7 +37,7 @@
     },
     {
       "key": "js_注视影视",
-      "name": "[JS] 注视影视 (156ms)",
+      "name": "[JS] 注视影视 (335ms)",
       "type": 3,
       "api": "./js/注视影视.js",
       "searchable": 1,
@@ -50,7 +67,7 @@
     },
     {
       "key": "js_嘀嗒影视",
-      "name": "[JS] 嘀嗒影视 (371ms)",
+      "name": "[JS] 嘀嗒影视 (471ms)",
       "type": 3,
       "api": "./js/嘀嗒影视.js",
       "searchable": 1,
@@ -60,23 +77,13 @@
     },
     {
       "key": "js_央视频",
-      "name": "[JS] 央视频 (556ms)",
+      "name": "[JS] 央视频 (644ms)",
       "type": 3,
       "api": "./js/央视频.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "ext": "https://m.yangshipin.cn"
-    },
-    {
-      "key": "js_B站",
-      "name": "[JS] B站 (1004ms)",
-      "type": 3,
-      "api": "./js/B站.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.bilibili.com"
     },
     {
       "key": "农民影视",
@@ -86,8 +93,18 @@
       "ext": "./js/xiaosa/XBPQ/农民影视.json"
     },
     {
+      "key": "js_B站",
+      "name": "[JS] B站 (937ms)",
+      "type": 3,
+      "api": "./js/B站.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.bilibili.com"
+    },
+    {
       "key": "js_xp天堂",
-      "name": "[JS] xp天堂 (1393ms)",
+      "name": "[JS] xp天堂 (1272ms)",
       "type": 3,
       "api": "./js/ss/xp天堂.js",
       "searchable": 1,
