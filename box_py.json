@@ -2,18 +2,28 @@
   "spider": "./jar/xs.jar",
   "sites": [
     {
-      "key": "py_bubuzhuiju",
-      "name": "[PY] bubuzhuiju (68ms)",
+      "key": "py_huavod",
+      "name": "[PY] huavod (72ms)",
       "type": 3,
-      "api": "./py/bubuzhuiju.py",
+      "api": "./py/huavod.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://323433ssdfd.top"
+      "ext": "https://huavod.com"
+    },
+    {
+      "key": "py_紅果短劇_v7",
+      "name": "[PY] 紅果短劇_v7 (81ms)",
+      "type": 3,
+      "api": "./py/紅果短劇_v7.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.hongguoapp.cn"
     },
     {
       "key": "py_電影線上看_v2",
-      "name": "[PY] 電影線上看_v2 (73ms)",
+      "name": "[PY] 電影線上看_v2 (83ms)",
       "type": 3,
       "api": "./py/電影線上看_v2.py",
       "searchable": 1,
@@ -23,13 +33,23 @@
     },
     {
       "key": "py_人人影視v1",
-      "name": "[PY] 人人影視v1 (98ms)",
+      "name": "[PY] 人人影視v1 (95ms)",
       "type": 3,
       "api": "./py/人人影視v1.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "ext": "https://m.yysub.cc"
+    },
+    {
+      "key": "py_小鸭子看看",
+      "name": "[PY] 小鸭子看看 (95ms)",
+      "type": 3,
+      "api": "./py/小鸭子看看.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://xiaoyakankan.com"
     },
     {
       "key": "py_韩小圈",
@@ -42,228 +62,8 @@
       "ext": "https://www.jennyhow.com"
     },
     {
-      "key": "py_袋鼠影视",
-      "name": "[PY] 袋鼠影视 (101ms)",
-      "type": 3,
-      "api": "./py/袋鼠影视.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://dsystv.com"
-    },
-    {
-      "key": "py_片庫_v6",
-      "name": "[PY] 片庫_v6 (105ms)",
-      "type": 3,
-      "api": "./py/片庫_v6.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://4k01.pianku.online"
-    },
-    {
-      "key": "py_咖啡体育",
-      "name": "[PY] 咖啡体育 (106ms)",
-      "type": 3,
-      "api": "./py/咖啡体育.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://kafeizhibo.com"
-    },
-    {
-      "key": "py_小鸭子看看",
-      "name": "[PY] 小鸭子看看 (107ms)",
-      "type": 3,
-      "api": "./py/小鸭子看看.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://xiaoyakankan.com"
-    },
-    {
-      "key": "py_初见影视",
-      "name": "[PY] 初见影视 (108ms)",
-      "type": 3,
-      "api": "./py/初见影视.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://cjysw.cc"
-    },
-    {
-      "key": "py_奇优影院v1",
-      "name": "[PY] 奇优影院v1 (121ms)",
-      "type": 3,
-      "api": "./py/奇优影院v1.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.qivod.com"
-    },
-    {
-      "key": "py_aikanbot",
-      "name": "[PY] aikanbot (132ms)",
-      "type": 3,
-      "api": "./py/aikanbot.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www1.aikanbot.com"
-    },
-    {
-      "key": "py_youtubelive_zb",
-      "name": "[PY] youtubelive_zb (191ms)",
-      "type": 3,
-      "api": "./py/youtubelive_zb.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.youtube.com/watch"
-    },
-    {
-      "key": "py_8kvod",
-      "name": "[PY] 8kvod (254ms)",
-      "type": 3,
-      "api": "./py/8kvod.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.8kvod.com"
-    },
-    {
-      "key": "py_短剧巴士",
-      "name": "[PY] 短剧巴士 (265ms)",
-      "type": 3,
-      "api": "./py/短剧巴士.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.duanju84.com"
-    },
-    {
-      "key": "py_优视频",
-      "name": "[PY] 优视频 (270ms)",
-      "type": 3,
-      "api": "./py/优视频.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://api-h5.uvod.tv"
-    },
-    {
-      "key": "py_歪比巴卜",
-      "name": "[PY] 歪比巴卜 (272ms)",
-      "type": 3,
-      "api": "./py/歪比巴卜.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://wbbb1.com"
-    },
-    {
-      "key": "py_Mang",
-      "name": "[PY] Mang (280ms)",
-      "type": 3,
-      "api": "./py/Mang.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.mgtv.com"
-    },
-    {
-      "key": "py_ppnix",
-      "name": "[PY] ppnix (292ms)",
-      "type": 3,
-      "api": "./py/ppnix.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.ppnix.com"
-    },
-    {
-      "key": "py_低端影视",
-      "name": "[PY] 低端影视 (298ms)",
-      "type": 3,
-      "api": "./py/低端影视.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.ddys24.com"
-    },
-    {
-      "key": "py_搜剧AI",
-      "name": "[PY] 搜剧AI (304ms)",
-      "type": 3,
-      "api": "./py/搜剧AI.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://souju.ai"
-    },
-    {
-      "key": "py_企鹅",
-      "name": "[PY] 企鹅 (308ms)",
-      "type": 3,
-      "api": "./py/企鹅.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://jx.xmflv.com"
-    },
-    {
-      "key": "py_泥视频",
-      "name": "[PY] 泥视频 (311ms)",
-      "type": 3,
-      "api": "./py/泥视频.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.nivod.cc"
-    },
-    {
-      "key": "py_独播库",
-      "name": "[PY] 独播库 (314ms)",
-      "type": 3,
-      "api": "./py/独播库.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.dbku.tv"
-    },
-    {
-      "key": "py_duoduo",
-      "name": "[PY] duoduo (314ms)",
-      "type": 3,
-      "api": "./py/duoduo.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://duoduosdf12223234334.top"
-    },
-    {
-      "key": "py_努努影院",
-      "name": "[PY] 努努影院 (315ms)",
-      "type": 3,
-      "api": "./py/努努影院.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://nnyy.la"
-    },
-    {
-      "key": "py_FoFo影院",
-      "name": "[PY] FoFo影院 (340ms)",
-      "type": 3,
-      "api": "./py/FoFo影院.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://fofo22.com"
-    },
-    {
       "key": "py_楓林網v4",
-      "name": "[PY] 楓林網v4 (346ms)",
+      "name": "[PY] 楓林網v4 (109ms)",
       "type": 3,
       "api": "./py/楓林網v4.py",
       "searchable": 1,
@@ -272,28 +72,58 @@
       "ext": "https://imaple.tv"
     },
     {
-      "key": "py_VS影院",
-      "name": "[PY] VS影院 (354ms)",
+      "key": "py_咖啡直播_zb",
+      "name": "[PY] 咖啡直播_zb (115ms)",
       "type": 3,
-      "api": "./py/VS影院.py",
+      "api": "./py/咖啡直播_zb.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.vssdy.com"
+      "ext": "https://kafeizhibo.com"
     },
     {
-      "key": "py_茶杯狐",
-      "name": "[PY] 茶杯狐 (366ms)",
+      "key": "py_奇优影院v1",
+      "name": "[PY] 奇优影院v1 (119ms)",
       "type": 3,
-      "api": "./py/茶杯狐.py",
+      "api": "./py/奇优影院v1.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://citapa.com"
+      "ext": "https://www.qivod.com"
+    },
+    {
+      "key": "py_8kvod",
+      "name": "[PY] 8kvod (127ms)",
+      "type": 3,
+      "api": "./py/8kvod.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.8kvod.com"
+    },
+    {
+      "key": "py_企鹅",
+      "name": "[PY] 企鹅 (169ms)",
+      "type": 3,
+      "api": "./py/企鹅.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://jx.xmflv.com"
+    },
+    {
+      "key": "py_bubuzhuiju",
+      "name": "[PY] bubuzhuiju (194ms)",
+      "type": 3,
+      "api": "./py/bubuzhuiju.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://323433ssdfd.top"
     },
     {
       "key": "py_多瑙影院",
-      "name": "[PY] 多瑙影院 (367ms)",
+      "name": "[PY] 多瑙影院 (199ms)",
       "type": 3,
       "api": "./py/多瑙影院.py",
       "searchable": 1,
@@ -302,88 +132,38 @@
       "ext": "https://dnvod.org"
     },
     {
-      "key": "py_开心短剧",
-      "name": "[PY] 开心短剧 (380ms)",
+      "key": "py_初见影视",
+      "name": "[PY] 初见影视 (210ms)",
       "type": 3,
-      "api": "./py/开心短剧.py",
+      "api": "./py/初见影视.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.youtube.com"
+      "ext": "https://cjysw.cc"
     },
     {
-      "key": "py_juzong",
-      "name": "[PY] juzong (422ms)",
+      "key": "py_duoduo",
+      "name": "[PY] duoduo (213ms)",
       "type": 3,
-      "api": "./py/juzong.py",
+      "api": "./py/duoduo.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.juzong01.me"
+      "ext": "https://duoduosdf12223234334.top"
     },
     {
-      "key": "py_6v",
-      "name": "[PY] 6v (428ms)",
+      "key": "py_youtubelive_zb",
+      "name": "[PY] youtubelive_zb (220ms)",
       "type": 3,
-      "api": "./py/6v.py",
+      "api": "./py/youtubelive_zb.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.xb6v.org"
-    },
-    {
-      "key": "py_紅果短劇_v7",
-      "name": "[PY] 紅果短劇_v7 (452ms)",
-      "type": 3,
-      "api": "./py/紅果短劇_v7.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.hongguoapp.cn"
-    },
-    {
-      "key": "py_yangshipin_zb",
-      "name": "[PY] yangshipin_zb (457ms)",
-      "type": 3,
-      "api": "./py/yangshipin_zb.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://epg.112114.xyz/pp.xml"
-    },
-    {
-      "key": "py_huavod",
-      "name": "[PY] huavod (485ms)",
-      "type": 3,
-      "api": "./py/huavod.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://huavod.com"
-    },
-    {
-      "key": "py_看剧AI",
-      "name": "[PY] 看剧AI (513ms)",
-      "type": 3,
-      "api": "./py/看剧AI.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://kanju.ai"
-    },
-    {
-      "key": "py_嘀嗒影视1",
-      "name": "[PY] 嘀嗒影视1 (572ms)",
-      "type": 3,
-      "api": "./py/嘀嗒影视1.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.didahd.xyz"
+      "ext": "https://www.youtube.com/watch"
     },
     {
       "key": "py_追剧达人",
-      "name": "[PY] 追剧达人 (576ms)",
+      "name": "[PY] 追剧达人 (222ms)",
       "type": 3,
       "api": "./py/追剧达人.py",
       "searchable": 1,
@@ -392,148 +172,58 @@
       "ext": "http://23.224.111.70:7788"
     },
     {
-      "key": "py_一起影视",
-      "name": "[PY] 一起影视 (599ms)",
+      "key": "py_茶杯狐",
+      "name": "[PY] 茶杯狐 (223ms)",
       "type": 3,
-      "api": "./py/一起影视.py",
+      "api": "./py/茶杯狐.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.yiqiys.com"
+      "ext": "https://citapa.com"
     },
     {
-      "key": "py_威视TV",
-      "name": "[PY] 威视TV (610ms)",
+      "key": "py_FoFo影院",
+      "name": "[PY] FoFo影院 (225ms)",
       "type": 3,
-      "api": "./py/威视TV.py",
+      "api": "./py/FoFo影院.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://weishitv.xyz"
+      "ext": "https://fofo22.com"
     },
     {
-      "key": "py_骚火影视_v2",
-      "name": "[PY] 骚火影视_v2 (653ms)",
+      "key": "py_开心短剧",
+      "name": "[PY] 开心短剧 (226ms)",
       "type": 3,
-      "api": "./py/骚火影视_v2.py",
+      "api": "./py/开心短剧.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://shdy2.com"
+      "ext": "https://www.youtube.com"
     },
     {
-      "key": "py_多聚短剧",
-      "name": "[PY] 多聚短剧 (691ms)",
+      "key": "py_独播库",
+      "name": "[PY] 独播库 (235ms)",
       "type": 3,
-      "api": "./py/多聚短剧.py",
+      "api": "./py/独播库.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://hongguoduanju.com"
+      "ext": "https://www.dbku.tv"
     },
     {
-      "key": "py_4K影院",
-      "name": "[PY] 4K影院 (706ms)",
+      "key": "py_优视频",
+      "name": "[PY] 优视频 (256ms)",
       "type": 3,
-      "api": "./py/4K影院.py",
+      "api": "./py/优视频.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.4kvm.net"
-    },
-    {
-      "key": "py_视觉影院",
-      "name": "[PY] 视觉影院 (713ms)",
-      "type": 3,
-      "api": "./py/视觉影院.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.sypfjy.com"
-    },
-    {
-      "key": "py_蚕驰短剧",
-      "name": "[PY] 蚕驰短剧 (725ms)",
-      "type": 3,
-      "api": "./py/蚕驰短剧.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://carbonnine.com"
-    },
-    {
-      "key": "py_共青春影院",
-      "name": "[PY] 共青春影院 (738ms)",
-      "type": 3,
-      "api": "./py/共青春影院.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.gqc6.top"
-    },
-    {
-      "key": "py_电影港磁力",
-      "name": "[PY] 电影港磁力 (740ms)",
-      "type": 3,
-      "api": "./py/电影港磁力.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.dyg7.com"
-    },
-    {
-      "key": "py_影巢",
-      "name": "[PY] 影巢 (753ms)",
-      "type": 3,
-      "api": "./py/影巢.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://yc.movie1080.online"
-    },
-    {
-      "key": "py_蝶卡影视",
-      "name": "[PY] 蝶卡影视 (767ms)",
-      "type": 3,
-      "api": "./py/蝶卡影视.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.diekawang.com"
-    },
-    {
-      "key": "py_saohuo",
-      "name": "[PY] saohuo (770ms)",
-      "type": 3,
-      "api": "./py/saohuo.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://shdy5.us"
-    },
-    {
-      "key": "py_采集聚合",
-      "name": "[PY] 采集聚合 (805ms)",
-      "type": 3,
-      "api": "./py/采集聚合.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "http://caiji.dyttzyapi.com/api.php/provide/vod/from/dyttm3u8/at/json"
-    },
-    {
-      "key": "py_饭搭子影视",
-      "name": "[PY] 饭搭子影视 (893ms)",
-      "type": 3,
-      "api": "./py/饭搭子影视.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://fdzys.com"
+      "ext": "https://api-h5.uvod.tv"
     },
     {
       "key": "py_55短剧",
-      "name": "[PY] 55短剧 (897ms)",
+      "name": "[PY] 55短剧 (263ms)",
       "type": 3,
       "api": "./py/55短剧.py",
       "searchable": 1,
@@ -542,18 +232,68 @@
       "ext": "https://www.duanju55.com"
     },
     {
-      "key": "py_短剧大全",
-      "name": "[PY] 短剧大全 (925ms)",
+      "key": "py_aikanbot",
+      "name": "[PY] aikanbot (278ms)",
       "type": 3,
-      "api": "./py/短剧大全.py",
+      "api": "./py/aikanbot.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://lssy.net"
+      "ext": "https://www1.aikanbot.com"
+    },
+    {
+      "key": "py_芒果TV",
+      "name": "[PY] 芒果TV (325ms)",
+      "type": 3,
+      "api": "./py/芒果TV.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.mgtv.com"
+    },
+    {
+      "key": "py_yangshipin_zb",
+      "name": "[PY] yangshipin_zb (336ms)",
+      "type": 3,
+      "api": "./py/yangshipin_zb.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://epg.112114.xyz/pp.xml"
+    },
+    {
+      "key": "py_juzong",
+      "name": "[PY] juzong (387ms)",
+      "type": 3,
+      "api": "./py/juzong.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.juzong01.me"
+    },
+    {
+      "key": "py_短剧巴士",
+      "name": "[PY] 短剧巴士 (400ms)",
+      "type": 3,
+      "api": "./py/短剧巴士.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.duanju84.com"
+    },
+    {
+      "key": "py_ppnix",
+      "name": "[PY] ppnix (402ms)",
+      "type": 3,
+      "api": "./py/ppnix.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.ppnix.com"
     },
     {
       "key": "py_ZIP0影视",
-      "name": "[PY] ZIP0影视 (952ms)",
+      "name": "[PY] ZIP0影视 (404ms)",
       "type": 3,
       "api": "./py/ZIP0影视.py",
       "searchable": 1,
@@ -562,58 +302,118 @@
       "ext": "https://zip0.com"
     },
     {
-      "key": "py_yinhuaone",
-      "name": "[PY] yinhuaone (1058ms)",
+      "key": "py_泥视频",
+      "name": "[PY] 泥视频 (435ms)",
       "type": 3,
-      "api": "./py/yinhuaone.py",
+      "api": "./py/泥视频.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.yinhuaone.net"
+      "ext": "https://www.nivod.cc"
     },
     {
-      "key": "py_275听书",
-      "name": "[PY] 275听书 (1151ms)",
+      "key": "py_片庫_v6",
+      "name": "[PY] 片庫_v6 (451ms)",
       "type": 3,
-      "api": "./py/275听书.py",
+      "api": "./py/片庫_v6.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.i275.com"
+      "ext": "https://4k01.pianku.online"
     },
     {
-      "key": "py_果果短剧",
-      "name": "[PY] 果果短剧 (1210ms)",
+      "key": "py_6v",
+      "name": "[PY] 6v (474ms)",
       "type": 3,
-      "api": "./py/果果短剧.py",
+      "api": "./py/6v.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://baidu.com.ifengying.cn"
+      "ext": "https://www.xb6v.org"
     },
     {
-      "key": "py_mifun",
-      "name": "[PY] mifun (1272ms)",
+      "key": "py_saohuo",
+      "name": "[PY] saohuo (499ms)",
       "type": 3,
-      "api": "./py/mifun.py",
+      "api": "./py/saohuo.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "http://get.mymifun.com"
+      "ext": "https://shdy5.us"
     },
     {
-      "key": "py_君念影院",
-      "name": "[PY] 君念影院 (1282ms)",
+      "key": "py_低端影视",
+      "name": "[PY] 低端影视 (516ms)",
       "type": 3,
-      "api": "./py/君念影院.py",
+      "api": "./py/低端影视.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://cj.lziapi.com"
+      "ext": "https://www.ddys24.com"
+    },
+    {
+      "key": "py_袋鼠影视",
+      "name": "[PY] 袋鼠影视 (540ms)",
+      "type": 3,
+      "api": "./py/袋鼠影视.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://dsystv.com"
+    },
+    {
+      "key": "py_影巢",
+      "name": "[PY] 影巢 (590ms)",
+      "type": 3,
+      "api": "./py/影巢.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://yc.movie1080.online"
+    },
+    {
+      "key": "py_电影港磁力",
+      "name": "[PY] 电影港磁力 (594ms)",
+      "type": 3,
+      "api": "./py/电影港磁力.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.dyg7.com"
+    },
+    {
+      "key": "py_视觉影院",
+      "name": "[PY] 视觉影院 (595ms)",
+      "type": 3,
+      "api": "./py/视觉影院.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.sypfjy.com"
+    },
+    {
+      "key": "py_搜剧AI",
+      "name": "[PY] 搜剧AI (653ms)",
+      "type": 3,
+      "api": "./py/搜剧AI.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://souju.ai"
+    },
+    {
+      "key": "py_蚕驰短剧",
+      "name": "[PY] 蚕驰短剧 (658ms)",
+      "type": 3,
+      "api": "./py/蚕驰短剧.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://carbonnine.com"
     },
     {
       "key": "py_acfun",
-      "name": "[PY] acfun (1423ms)",
+      "name": "[PY] acfun (679ms)",
       "type": 3,
       "api": "./py/acfun.py",
       "searchable": 1,
@@ -622,38 +422,88 @@
       "ext": "https://www.acfun.cn"
     },
     {
-      "key": "py_河马剧场",
-      "name": "[PY] 河马剧场 (1472ms)",
+      "key": "py_君念影院",
+      "name": "[PY] 君念影院 (679ms)",
       "type": 3,
-      "api": "./py/河马剧场.py",
+      "api": "./py/君念影院.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.kuaikaw.cn"
+      "ext": "https://cj.lziapi.com"
     },
     {
-      "key": "py_看剧AI19",
-      "name": "[PY] 看剧AI19 (1480ms)",
+      "key": "py_短剧大全",
+      "name": "[PY] 短剧大全 (680ms)",
       "type": 3,
-      "api": "./py/看剧AI19.py",
+      "api": "./py/短剧大全.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://kanju19.com"
+      "ext": "https://lssy.net"
     },
     {
-      "key": "py_一席",
-      "name": "[PY] 一席 (1586ms)",
+      "key": "py_shortfilm",
+      "name": "[PY] shortfilm (691ms)",
       "type": 3,
-      "api": "./py/一席.py",
+      "api": "./py/shortfilm.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://yixi.tv/api/site/category"
+      "ext": "https://hongguoduanju.com"
+    },
+    {
+      "key": "py_275听书",
+      "name": "[PY] 275听书 (702ms)",
+      "type": 3,
+      "api": "./py/275听书.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.i275.com"
+    },
+    {
+      "key": "py_蝶卡影视",
+      "name": "[PY] 蝶卡影视 (706ms)",
+      "type": 3,
+      "api": "./py/蝶卡影视.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.diekawang.com"
+    },
+    {
+      "key": "py_饭搭子影视",
+      "name": "[PY] 饭搭子影视 (719ms)",
+      "type": 3,
+      "api": "./py/饭搭子影视.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://fdzys.com"
+    },
+    {
+      "key": "py_骚火影视_v2",
+      "name": "[PY] 骚火影视_v2 (726ms)",
+      "type": 3,
+      "api": "./py/骚火影视_v2.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://shdy2.com"
+    },
+    {
+      "key": "py_采集聚合",
+      "name": "[PY] 采集聚合 (758ms)",
+      "type": 3,
+      "api": "./py/采集聚合.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://caiji.dyttzyapi.com/api.php/provide/vod/from/dyttm3u8/at/json"
     },
     {
       "key": "py_非凡资源",
-      "name": "[PY] 非凡资源 (1660ms)",
+      "name": "[PY] 非凡资源 (773ms)",
       "type": 3,
       "api": "./py/非凡资源.py",
       "searchable": 1,
@@ -662,18 +512,128 @@
       "ext": "https://ffzy.tv"
     },
     {
-      "key": "py_美剧天堂",
-      "name": "[PY] 美剧天堂 (1704ms)",
+      "key": "py_威视TV",
+      "name": "[PY] 威视TV (828ms)",
       "type": 3,
-      "api": "./py/美剧天堂.py",
+      "api": "./py/威视TV.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.meijutt.cc"
+      "ext": "https://weishitv.xyz"
+    },
+    {
+      "key": "py_MiFun动漫",
+      "name": "[PY] MiFun动漫 (902ms)",
+      "type": 3,
+      "api": "./py/MiFun动漫.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "http://get.mymifun.com"
+    },
+    {
+      "key": "py_一席",
+      "name": "[PY] 一席 (941ms)",
+      "type": 3,
+      "api": "./py/一席.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://yixi.tv/api/site/category"
+    },
+    {
+      "key": "py_共青春影院",
+      "name": "[PY] 共青春影院 (959ms)",
+      "type": 3,
+      "api": "./py/共青春影院.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.gqc6.top"
+    },
+    {
+      "key": "py_一起影视",
+      "name": "[PY] 一起影视 (974ms)",
+      "type": 3,
+      "api": "./py/一起影视.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.yiqiys.com"
+    },
+    {
+      "key": "py_4K影院",
+      "name": "[PY] 4K影院 (979ms)",
+      "type": 3,
+      "api": "./py/4K影院.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.4kvm.net"
+    },
+    {
+      "key": "py_看剧AI19",
+      "name": "[PY] 看剧AI19 (1035ms)",
+      "type": 3,
+      "api": "./py/看剧AI19.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://kanju19.com"
+    },
+    {
+      "key": "py_果果短剧",
+      "name": "[PY] 果果短剧 (1081ms)",
+      "type": 3,
+      "api": "./py/果果短剧.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://baidu.com.ifengying.cn"
+    },
+    {
+      "key": "py_努努影院",
+      "name": "[PY] 努努影院 (1098ms)",
+      "type": 3,
+      "api": "./py/努努影院.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://nnyy.la"
+    },
+    {
+      "key": "py_嘀嗒影视1",
+      "name": "[PY] 嘀嗒影视1 (1170ms)",
+      "type": 3,
+      "api": "./py/嘀嗒影视1.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.didahd.xyz"
+    },
+    {
+      "key": "py_yinhuaone",
+      "name": "[PY] yinhuaone (1200ms)",
+      "type": 3,
+      "api": "./py/yinhuaone.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.yinhuaone.net"
+    },
+    {
+      "key": "py_看剧AI",
+      "name": "[PY] 看剧AI (1221ms)",
+      "type": 3,
+      "api": "./py/看剧AI.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://kanju.ai"
     },
     {
       "key": "py_八戒影视",
-      "name": "[PY] 八戒影视 (1747ms)",
+      "name": "[PY] 八戒影视 (1266ms)",
       "type": 3,
       "api": "./py/八戒影视.py",
       "searchable": 1,
@@ -682,18 +642,28 @@
       "ext": "http://82.156.118.137:88"
     },
     {
-      "key": "py_仙腾影院_v6",
-      "name": "[PY] 仙腾影院_v6 (1895ms)",
+      "key": "py_河马剧场",
+      "name": "[PY] 河马剧场 (1362ms)",
       "type": 3,
-      "api": "./py/仙腾影院_v6.py",
+      "api": "./py/河马剧场.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://m.slwgb.com"
+      "ext": "https://www.kuaikaw.cn"
+    },
+    {
+      "key": "py_咸鱼影视",
+      "name": "[PY] 咸鱼影视 (1366ms)",
+      "type": 3,
+      "api": "./py/咸鱼影视.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.jxw888.cn"
     },
     {
       "key": "py_兄弟影视_v1",
-      "name": "[PY] 兄弟影视_v1 (2154ms)",
+      "name": "[PY] 兄弟影视_v1 (1403ms)",
       "type": 3,
       "api": "./py/兄弟影视_v1.py",
       "searchable": 1,
@@ -702,8 +672,28 @@
       "ext": "https://images.weserv.nl"
     },
     {
+      "key": "py_美剧天堂",
+      "name": "[PY] 美剧天堂 (1489ms)",
+      "type": 3,
+      "api": "./py/美剧天堂.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.meijutt.cc"
+    },
+    {
+      "key": "py_七味",
+      "name": "[PY] 七味 (1527ms)",
+      "type": 3,
+      "api": "./py/七味.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://115.com/web/lixian"
+    },
+    {
       "key": "py_aigua",
-      "name": "[PY] aigua (2463ms)",
+      "name": "[PY] aigua (1877ms)",
       "type": 3,
       "api": "./py/aigua.py",
       "searchable": 1,
@@ -713,7 +703,7 @@
     },
     {
       "key": "py_一起刷",
-      "name": "[PY] 一起刷 (2531ms)",
+      "name": "[PY] 一起刷 (1994ms)",
       "type": 3,
       "api": "./py/一起刷.py",
       "searchable": 1,
@@ -722,68 +712,18 @@
       "ext": "https://yqs1.app"
     },
     {
-      "key": "py_优酷视频",
-      "name": "[PY] 优酷视频 (2727ms)",
+      "key": "py_如意影視_v9",
+      "name": "[PY] 如意影視_v9 (2080ms)",
       "type": 3,
-      "api": "./py/优酷视频.py",
+      "api": "./py/如意影視_v9.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://www.youku.com"
-    },
-    {
-      "key": "py_MiFun动漫",
-      "name": "[PY] MiFun动漫 (2909ms)",
-      "type": 3,
-      "api": "./py/MiFun动漫.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://getcf.mymifun.com"
-    },
-    {
-      "key": "py_咸鱼影视",
-      "name": "[PY] 咸鱼影视 (3063ms)",
-      "type": 3,
-      "api": "./py/咸鱼影视.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.jxw888.cn"
-    },
-    {
-      "key": "py_七味",
-      "name": "[PY] 七味 (3499ms)",
-      "type": 3,
-      "api": "./py/七味.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://115.com/web/lixian"
-    },
-    {
-      "key": "py_界影视",
-      "name": "[PY] 界影视 (3550ms)",
-      "type": 3,
-      "api": "./py/界影视.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.hkybqufgh.com"
-    },
-    {
-      "key": "py_电影猎手",
-      "name": "[PY] 电影猎手 (4026ms)",
-      "type": 3,
-      "api": "./py/电影猎手.py",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://ls2026.madp8.cn"
+      "ext": "https://www.rytv.tv"
     },
     {
       "key": "py_百花影院",
-      "name": "[PY] 百花影院 (4038ms)",
+      "name": "[PY] 百花影院 (2429ms)",
       "type": 3,
       "api": "./py/百花影院.py",
       "searchable": 1,
@@ -792,18 +732,58 @@
       "ext": "https://www.balidwipa.com"
     },
     {
-      "key": "py_短剧聚合",
-      "name": "[PY] 短剧聚合 (7631ms)",
+      "key": "py_优酷视频",
+      "name": "[PY] 优酷视频 (2435ms)",
       "type": 3,
-      "api": "./py/短剧聚合.py",
+      "api": "./py/优酷视频.py",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://api.drama.9ddm.com"
+      "ext": "https://www.youku.com"
+    },
+    {
+      "key": "py_电影猎手",
+      "name": "[PY] 电影猎手 (2892ms)",
+      "type": 3,
+      "api": "./py/电影猎手.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://ls2026.madp8.cn"
+    },
+    {
+      "key": "py_仙腾影院_v6",
+      "name": "[PY] 仙腾影院_v6 (3264ms)",
+      "type": 3,
+      "api": "./py/仙腾影院_v6.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://m.slwgb.com"
+    },
+    {
+      "key": "py_VS影院",
+      "name": "[PY] VS影院 (3624ms)",
+      "type": 3,
+      "api": "./py/VS影院.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.vssdy.com"
+    },
+    {
+      "key": "py_界影视",
+      "name": "[PY] 界影视 (4059ms)",
+      "type": 3,
+      "api": "./py/界影视.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.hkybqufgh.com"
     },
     {
       "key": "py_电影人生",
-      "name": "[PY] 电影人生 (9991ms)",
+      "name": "[PY] 电影人生 (5236ms)",
       "type": 3,
       "api": "./py/电影人生.py",
       "searchable": 1,
@@ -812,8 +792,18 @@
       "ext": "https://dyrshd.net/api/videox/least"
     },
     {
+      "key": "py_短剧聚合",
+      "name": "[PY] 短剧聚合 (6864ms)",
+      "type": 3,
+      "api": "./py/短剧聚合.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://api.drama.9ddm.com"
+    },
+    {
       "key": "py_可可影視",
-      "name": "[PY] 可可影視 (11668ms)",
+      "name": "[PY] 可可影視 (11184ms)",
       "type": 3,
       "api": "./py/可可影視.py",
       "searchable": 1,
