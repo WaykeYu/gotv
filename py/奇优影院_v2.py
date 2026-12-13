@@ -7,7 +7,9 @@ import sys
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 from lxml import etree
 import requests
+from requests.adapters import HTTPAdapter
 import urllib3
+from urllib3.util.retry import Retry
 
 # 關閉忽略 SSL 憑證時的警告訊息
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -20,15 +22,128 @@ class Spider(Spider):
 
     def __init__(self):
         self.host = "https://www.qivod.com"
-        self.headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-            ),
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+        self.user_agent = (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        )
+        self.headers = self.build_headers(referer=f"{self.host}/")
+        self.session = self._create_session()
+        self._warmed_up = False
+        self.debug = False  # 需要看除錯狀態時可改為 True
+
+    def _create_session(self):
+        """建立帶重試與 Cookie 維持的 Session"""
+        session = requests.Session()
+        retry = Retry(
+            total=2,
+            backoff_factor=0.4,
+            status_forcelist=[429, 500, 502, 503, 504],
+            allowed_methods=["GET", "POST"],
+            raise_on_status=False,
+        )
+        adapter = HTTPAdapter(max_retries=retry)
+        session.mount("http://", adapter)
+        session.mount("https://", adapter)
+        session.verify = False
+        return session
+
+    def build_headers(self, referer=None, origin=None, is_post=False, is_media=False):
+        """組裝更貼近現代瀏覽器的請求標頭"""
+        ref = referer if referer is not None else f"{self.host}/"
+        if is_media:
+            hdrs = {
+                "User-Agent": self.user_agent,
+                "Accept": "*/*",
+                "Accept-Language": "zh-CN,zh;q=0.9,zh-TW;q=0.8,en;q=0.7",
+                "Connection": "keep-alive",
+            }
+            if ref:
+                hdrs["Referer"] = ref
+            return hdrs
+
+        hdrs = {
+            "User-Agent": self.user_agent,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
             "Accept-Language": "zh-CN,zh;q=0.9,zh-TW;q=0.8,en;q=0.7",
+            "Upgrade-Insecure-Requests": "1",
+            "Sec-Fetch-Dest": "document",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "same-origin" if ref.startswith(self.host) else "cross-site",
+            "Sec-Fetch-User": "?1",
+            "DNT": "1",
+            "Connection": "keep-alive",
+        }
+        if ref:
+            hdrs["Referer"] = ref
+        if is_post:
+            hdrs["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+            hdrs["Origin"] = origin or self.host
+            hdrs["X-Requested-With"] = "XMLHttpRequest"
+        return hdrs
+
+    def _log_debug(self, msg):
+        if self.debug:
+            print(f"[奇优影院] {msg}")
+
+    def _request_page(self, method, url, headers=None, data=None, timeout=10):
+        """統一頁面請求：支援 Session Cookie、多組標頭與代理輪替"""
+        base_hdrs = headers or self.build_headers(referer=f"{self.host}/", is_post=(method.upper() == "POST"))
+        alt_hdrs = {
+            "User-Agent": self.user_agent,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "zh-TW,zh;q=0.9,zh-CN;q=0.8,en;q=0.7",
             "Referer": f"{self.host}/",
         }
+        header_variants = [base_hdrs, alt_hdrs]
+        proxy_variants = [None, {"http": None, "https": None}]
+
+        last_rsp = None
+        for p_mode in proxy_variants:
+            for h in header_variants:
+                try:
+                    rsp = self.session.request(
+                        method=method.upper(),
+                        url=url,
+                        headers=h,
+                        data=data,
+                        proxies=p_mode,
+                        verify=False,
+                        timeout=timeout,
+                        allow_redirects=True,
+                    )
+                    last_rsp = rsp
+                    status = getattr(rsp, "status_code", 0)
+                    if status == 200 and getattr(rsp, "content", b""):
+                        return rsp
+                    if status != 403 and status < 400:
+                        return rsp
+                    self._log_debug(f"{method} {url} -> HTTP {status} (headers/proxy retry)")
+                except Exception as e:
+                    self._log_debug(f"{method} {url} -> {type(e).__name__}: {e}")
+                    continue
+
+        # 若仍為 403 或 None，最後嘗試一次父類別 self.fetch / self.post 作為相容備援
+        try:
+            if method.upper() == "GET":
+                fb = self.fetch(url, headers=base_hdrs)
+                if fb is not None:
+                    return fb
+            elif method.upper() == "POST":
+                fb = self.post(url, data=data, headers=base_hdrs)
+                if fb is not None:
+                    return fb
+        except Exception as e:
+            self._log_debug(f"fallback {method} {url} failed: {e}")
+
+        return last_rsp
+
+    def _ensure_session_cookie(self):
+        """在發送 POST 搜尋前先造訪首頁取得 Cookie"""
+        if self._warmed_up:
+            return
+        rsp = self._request_page("GET", f"{self.host}/", headers=self.build_headers(referer=""))
+        if rsp is not None and getattr(rsp, "status_code", 0) == 200:
+            self._warmed_up = True
 
     def getName(self):
         return "奇优影院"
@@ -36,7 +151,8 @@ class Spider(Spider):
     def init(self, extend=""):
         if extend and extend.startswith("http"):
             self.host = extend.rstrip("/")
-            self.headers["Referer"] = f"{self.host}/"
+            self.headers = self.build_headers(referer=f"{self.host}/")
+            self._warmed_up = False
 
     def homeContent(self, filter):
         cateManual = {
@@ -59,12 +175,16 @@ class Spider(Spider):
 
     def homeVideoContent(self):
         try:
-            rsp = self.fetch(f"{self.host}/", headers=self.headers)
+            rsp = self._request_page("GET", f"{self.host}/", headers=self.build_headers(referer=""))
+            if rsp is None or getattr(rsp, "status_code", 0) >= 400:
+                return {'list': []}
+            self._warmed_up = True
             root = self.parse_html(rsp.content)
             if root is None:
                 return {'list': []}
             return {'list': self.extract_cards_with_fallback(root)}
-        except Exception:
+        except Exception as e:
+            self._log_debug(f"homeVideoContent error: {e}")
             return {'list': []}
 
     def categoryContent(self, tid, pg, filter, extend):
@@ -79,8 +199,8 @@ class Spider(Spider):
 
         for url in candidate_urls:
             try:
-                rsp = self.fetch(url, headers=self.headers)
-                if getattr(rsp, "status_code", 0) >= 400:
+                rsp = self._request_page("GET", url, headers=self.build_headers(referer=f"{self.host}/"))
+                if rsp is None or getattr(rsp, "status_code", 0) >= 400:
                     continue
                 root = self.parse_html(rsp.content)
                 if root is None:
@@ -102,7 +222,8 @@ class Spider(Spider):
                         'limit': len(videos),
                         'total': total_page * len(videos),
                     }
-            except Exception:
+            except Exception as e:
+                self._log_debug(f"categoryContent error ({url}): {e}")
                 continue
 
         return {'list': [], 'page': int(pg), 'pagecount': 1, 'limit': 90, 'total': 0}
@@ -111,7 +232,9 @@ class Spider(Spider):
         try:
             tid = array[0]
             url = urljoin(self.host, tid)
-            rsp = self.fetch(url, headers=self.headers)
+            rsp = self._request_page("GET", url, headers=self.build_headers(referer=f"{self.host}/"))
+            if rsp is None or getattr(rsp, "status_code", 0) >= 400:
+                return {'list': []}
             root = self.parse_html(rsp.content)
             if root is None:
                 return {'list': []}
@@ -195,45 +318,45 @@ class Spider(Spider):
                 vod['vod_play_url'] = "$$$".join(playUrl)
 
             return {'list': [vod]}
-        except Exception:
+        except Exception as e:
+            self._log_debug(f"detailContent error: {e}")
             return {'list': []}
 
     def searchContent(self, key, quick, page='1'):
         try:
+            self._ensure_session_cookie()
             url = f"{self.host}/search.php"
             post_data = {'searchword': key}
-            headers = {
-                **self.headers,
-                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-                "Origin": self.host,
-            }
-            rsp = self.post(url, data=post_data, headers=headers)
-            root = self.parse_html(rsp.content)
-            videos = self.extract_cards_with_fallback(root) if root is not None else []
+            headers = self.build_headers(referer=f"{self.host}/", origin=self.host, is_post=True)
+            rsp = self._request_page("POST", url, data=post_data, headers=headers)
+            videos = []
+            if rsp is not None and getattr(rsp, "status_code", 0) < 400:
+                root = self.parse_html(rsp.content)
+                videos = self.extract_cards_with_fallback(root) if root is not None else []
 
             if not videos:
                 get_url = f"{self.host}/vod-search-pg-{page}-wd-{quote(key)}.html"
-                rsp_get = self.fetch(get_url, headers=self.headers)
-                root_get = self.parse_html(rsp_get.content)
-                if root_get is not None:
-                    videos = self.extract_cards_with_fallback(root_get)
+                rsp_get = self._request_page("GET", get_url, headers=self.build_headers(referer=f"{self.host}/"))
+                if rsp_get is not None and getattr(rsp_get, "status_code", 0) < 400:
+                    root_get = self.parse_html(rsp_get.content)
+                    if root_get is not None:
+                        videos = self.extract_cards_with_fallback(root_get)
 
             return {'list': videos}
-        except Exception:
+        except Exception as e:
+            self._log_debug(f"searchContent error: {e}")
             return {'list': []}
 
     def playerContent(self, flag, id, vipFlags):
         play_page_url = urljoin(self.host, id)
-        page_headers = {
-            "User-Agent": self.headers["User-Agent"],
-            "Referer": play_page_url,
-        }
-        media_headers = {
-            "User-Agent": self.headers["User-Agent"],
-        }
+        page_headers = self.build_headers(referer=f"{self.host}/")
+        media_headers = self.build_headers(referer=play_page_url, is_media=True)
 
         try:
-            rsp = self.fetch(play_page_url, headers=page_headers)
+            rsp = self._request_page("GET", play_page_url, headers=page_headers)
+            if rsp is None or getattr(rsp, "status_code", 0) >= 400:
+                return {"parse": 1, "playUrl": "", "url": play_page_url, "header": page_headers}
+
             _, raw_html = self.parse_html(rsp.content, return_content=True)
 
             # 收集頁面上與所有外部 JS / iframe 中的全部候選串流網址
@@ -246,16 +369,18 @@ class Spider(Spider):
                 if any(k in src.lower() for k in ignore_js):
                     continue
                 try:
-                    js_rsp = self.fetch(urljoin(play_page_url, src), headers=page_headers)
-                    self._collect_streams_in_text(js_rsp.content.decode('utf-8', errors='replace'), candidates)
+                    js_rsp = self._request_page("GET", urljoin(play_page_url, src), headers=page_headers)
+                    if js_rsp is not None and getattr(js_rsp, "status_code", 0) < 400:
+                        self._collect_streams_in_text(js_rsp.content.decode('utf-8', errors='replace'), candidates)
                 except Exception:
                     continue
 
             for iframe_src in re.findall(r'<iframe[^>]*src=[\'"]([^\'"]+)[\'"]', raw_html, re.IGNORECASE):
                 self._collect_streams_in_text(iframe_src, candidates)
                 try:
-                    iframe_rsp = self.fetch(urljoin(play_page_url, iframe_src), headers=page_headers)
-                    self._collect_streams_in_text(iframe_rsp.text, candidates)
+                    iframe_rsp = self._request_page("GET", urljoin(play_page_url, iframe_src), headers=page_headers)
+                    if iframe_rsp is not None and getattr(iframe_rsp, "status_code", 0) < 400:
+                        self._collect_streams_in_text(iframe_rsp.text, candidates)
                 except Exception:
                     continue
 
@@ -275,7 +400,8 @@ class Spider(Spider):
 
             return {"parse": 1, "playUrl": "", "url": play_page_url, "header": page_headers}
 
-        except Exception:
+        except Exception as e:
+            self._log_debug(f"playerContent error: {e}")
             return {"parse": 1, "playUrl": "", "url": play_page_url, "header": page_headers}
 
     def localProxy(self, param):
@@ -289,11 +415,14 @@ class Spider(Spider):
         target_origin = f"{parsed_target.scheme}://{parsed_target.netloc}/"
 
         header_candidates = [
-            {"User-Agent": self.headers["User-Agent"]},
-            {"User-Agent": self.headers["User-Agent"], "Referer": target_origin, "Origin": target_origin.rstrip("/")},
+            self.build_headers(referer="", is_media=True),
+            {
+                **self.build_headers(referer=target_origin, is_media=True),
+                "Origin": target_origin.rstrip("/"),
+            },
         ]
         if ref_url:
-            header_candidates.append({"User-Agent": self.headers["User-Agent"], "Referer": ref_url})
+            header_candidates.append(self.build_headers(referer=ref_url, is_media=True))
 
         proxy_modes = [None, {"http": None, "https": None}]
 
@@ -371,9 +500,9 @@ class Spider(Spider):
         parsed = urlparse(target_url)
         origin = f"{parsed.scheme}://{parsed.netloc}/"
         headers_list = [
-            {"User-Agent": self.headers["User-Agent"]},
-            {"User-Agent": self.headers["User-Agent"], "Referer": origin},
-            {"User-Agent": self.headers["User-Agent"], "Referer": ref_url},
+            self.build_headers(referer="", is_media=True),
+            self.build_headers(referer=origin, is_media=True),
+            self.build_headers(referer=ref_url, is_media=True),
         ]
         for p_mode in [None, {"http": None, "https": None}]:
             for h in headers_list:
