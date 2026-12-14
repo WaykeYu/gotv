@@ -252,16 +252,27 @@ class Spider:
             try:
                 cfg = json.loads(m.group(1))
                 encrypt = int(cfg.get("encrypt", 0) or 0)
-                stream_url = _decode_stream_url(cfg.get("url", ""), encrypt)
-                if stream_url.startswith("http"):
+                raw_url = _decode_stream_url(cfg.get("url", ""), encrypt)
+
+                # 明確的 m3u8 / mp4 直連走 parse=0
+                if re.search(r"\.(?:m3u8|mp4)(?:$|\?)", raw_url, re.I):
                     return {
                         "parse": 0,
                         "playUrl": "",
-                        "url": stream_url,
+                        "url": raw_url,
                         "header": {
                             "User-Agent": self.headers["User-Agent"],
                             "Referer": self.host + "/",
                         },
+                    }
+
+                # 非直連網頁交由 TVBox 嗅探/解析（parse=1）
+                if raw_url.startswith("http"):
+                    return {
+                        "parse": 1,
+                        "playUrl": "",
+                        "url": raw_url,
+                        "header": headers,
                     }
             except Exception:
                 pass
