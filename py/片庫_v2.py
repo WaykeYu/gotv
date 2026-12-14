@@ -1,5 +1,6 @@
 # coding=utf-8
 import base64
+import copy
 import json
 import re
 from urllib.parse import quote, unquote, urljoin
@@ -50,6 +51,9 @@ class Spider:
         resp.encoding = resp.apparent_encoding or "utf-8"
         return BeautifulSoup(resp.text, "html.parser")
 
+    def _is_in_related(self, el) -> bool:
+        return bool(el and el.find_parent(class_="related-section"))
+
     def _parse_vod_card(self, card) -> dict | None:
         a = (
             card
@@ -93,11 +97,11 @@ class Spider:
             "vod_remarks": vod_remarks,
         }
 
-    def _extract_videos(self, soup: BeautifulSoup) -> list:
+    def _extract_videos(self, soup: BeautifulSoup, selector: str | None = None) -> list:
         videos = []
         seen_ids = set()
-        items = soup.select(".vod-grid .vod-item, .vod-item, a[href*='/voddetail/']")
-        for item in items:
+        target_selector = selector or ".vod-grid .vod-item, .vod-item, a[href*='/voddetail/']"
+        for item in soup.select(target_selector):
             parsed = self._parse_vod_card(item)
             if not parsed or parsed["vod_id"] in seen_ids:
                 continue
@@ -190,27 +194,67 @@ class Spider:
             detail_url = urljoin(self.host, detail_url)
         soup = self._get_soup(detail_url)
 
-        title_el = soup.select_one("h1, .vod_title, .module-info-heading h1")
-        vod_name = title_el.get_text(strip=True) if title_el else ""
+        info = soup.select_one(".detail-info") or soup
 
-        img = soup.select_one(".vod-pic img, .vod_pic img, .module-item-pic img, img")
+        # 1. 備註與片名（複製標題節點後移除 .detail-remarks，避免污染片名）
+        remarks_el = info.select_one(".detail-remarks")
+        vod_remarks = remarks_el.get_text(strip=True) if remarks_el else ""
+
+        title_el = info.select_one("h1.detail-title, h1")
+        vod_name = ""
+        if title_el:
+            title_copy = copy.copy(title_el)
+            rem_in_title = title_copy.select_one(".detail-remarks")
+            if rem_in_title:
+                rem_in_title.decompose()
+            vod_name = title_copy.get_text(" ", strip=True)
+
+        # 2. .detail-meta 中繼資料
+        vod_type_name = ""
+        vod_area = ""
+        vod_year = ""
+        vod_lang = ""
+        vod_director = ""
+        for span in info.select(".detail-meta span"):
+            txt = span.get_text(" ", strip=True)
+            if txt.startswith("分类："):
+                vod_type_name = txt.replace("分类：", "", 1).strip()
+            elif txt.startswith("地区："):
+                vod_area = txt.replace("地区：", "", 1).strip()
+            elif txt.startswith("年份："):
+                vod_year = txt.replace("年份：", "", 1).strip()
+            elif txt.startswith("语言："):
+                vod_lang = txt.replace("语言：", "", 1).strip()
+            elif txt.startswith("导演："):
+                vod_director = txt.replace("导演：", "", 1).strip()
+
+        # 3. .detail-desc 劇情簡介
+        desc_el = info.select_one(".detail-desc p, .detail-desc")
+        vod_content = desc_el.get_text(" ", strip=True) if desc_el else ""
+
+        # 4. 主海報（避開 /load.gif 與 .related-section）
         vod_pic = ""
-        if img:
+        for img in soup.select(".detail-pic img, .vod-pic img, img"):
+            if self._is_in_related(img):
+                continue
             for attr in ("data-original", "data-src", "src"):
-                raw_pic = (img.get(attr) or "").strip()
-                if raw_pic and "/load.gif" not in raw_pic:
-                    vod_pic = urljoin(self.host, raw_pic)
+                raw = (img.get(attr) or "").strip()
+                if raw and "/load.gif" not in raw:
+                    vod_pic = urljoin(self.host, raw)
                     break
+            if vod_pic:
+                break
 
-        content_el = soup.select_one(
-            ".vod_content, .module-info-introduction-content, .content"
-        )
-        vod_content = content_el.get_text(" ", strip=True) if content_el else ""
-
+        # 5. 播放連結（明確排除 .related-section）
         episodes = []
         seen = set()
-        for idx, link in enumerate(soup.select("a[href*='/vodplay/']"), start=1):
-            href = urljoin(self.host, link.get("href", ""))
+        candidate_links = info.select("a[href*='/vodplay/']") + soup.select(
+            "a[href*='/vodplay/']"
+        )
+        for idx, link in enumerate(candidate_links, start=1):
+            if self._is_in_related(link):
+                continue
+            href = urljoin(self.host, (link.get("href") or "").strip())
             if not href or href in seen:
                 continue
             seen.add(href)
@@ -221,6 +265,12 @@ class Spider:
             "vod_id": detail_url,
             "vod_name": vod_name,
             "vod_pic": vod_pic,
+            "type_name": vod_type_name,
+            "vod_year": vod_year,
+            "vod_area": vod_area,
+            "vod_lang": vod_lang,
+            "vod_director": vod_director,
+            "vod_remarks": vod_remarks,
             "vod_content": vod_content,
             "vod_play_from": "預設線路" if episodes else "",
             "vod_play_url": "#".join(episodes) if episodes else "",
