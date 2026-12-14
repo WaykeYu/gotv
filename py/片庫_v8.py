@@ -40,7 +40,10 @@ class Spider(Spider):
     _RE_PLAYER_DATA = re.compile(
         r'(?:player_aaaa|player_data)\s*=\s*(\{.*?\})\s*[;<]', re.S
     )
-    _RE_JX_URL = re.compile(r'(https?://[^\s"\'<>]+?(?:url=|vid=|id=|v=))')
+    _RE_JX_URL = re.compile(
+        r'(https?://[^\s"\'<>]+?(?:url=|vid=|id=|v=|src=|link=|play=|jx=|api/))',
+        re.I,
+    )
 
     # 支援帶查詢參數的 m3u8 / mp4 / flv / mkv / ts 播放網址
     _RE_STREAM_QUOTED = re.compile(
@@ -194,6 +197,12 @@ class Spider(Spider):
         except Exception:
             return ''
 
+    def _is_official_video_url(self, url):
+        if not url:
+            return False
+        lower_u = str(url).strip().lower()
+        return any(d in lower_u for d in self._OFFICIAL_DOMAINS)
+
     def _decode_obfuscated_url(self, raw_val, depth=0):
         """處理常見混淆、編碼與內嵌參數，盡量還原真實播放連結"""
         if not raw_val or not isinstance(raw_val, str) or depth > 4:
@@ -254,6 +263,8 @@ class Spider(Spider):
             return False
         u = url.strip()
         if not u.startswith(('http://', 'https://')):
+            return False
+        if self._is_official_video_url(u):
             return False
         if self.isVideoFormat(u):
             return True
@@ -588,7 +599,9 @@ class Spider(Spider):
         raw_url = ''
         player_from = ''
 
-        html = self._fetch_html(play_page_url, timeout='default')
+        html = self._fetch_html(
+            play_page_url, timeout='default', referer=self.host + '/'
+        )
         if html:
             m = self._RE_PLAYER_DATA.search(html)
             if m:
@@ -613,6 +626,7 @@ class Spider(Spider):
                                 raw_url, referer=play_page_url
                             )
 
+                        # 針對官採（如 v.qq.com）或具解析器代號的來源，先嘗試站內 JS 解析接口
                         if raw_url and player_from:
                             stream_from_js = self._resolve_via_player_js(
                                 player_from, raw_url, play_page_url
@@ -622,8 +636,8 @@ class Spider(Spider):
                                     stream_from_js, referer=play_page_url
                                 )
 
-                        if raw_url.startswith('http') and not any(
-                            d in raw_url for d in self._OFFICIAL_DOMAINS
+                        if raw_url.startswith('http') and not self._is_official_video_url(
+                            raw_url
                         ):
                             sub_url = self._fetch_and_extract(
                                 raw_url, referer=play_page_url
@@ -643,10 +657,11 @@ class Spider(Spider):
             if direct_url:
                 return self._build_video_response(direct_url, referer=play_page_url)
 
+        is_official = self._is_official_video_url(raw_url)
         target_for_jx = raw_url if raw_url.startswith('http') else play_page_url
         return {
             'parse': 1,
-            'jx': 1 if raw_url.startswith('http') else 0,
+            'jx': 1 if (raw_url.startswith('http') or is_official) else 0,
             'playUrl': '',
             'url': target_for_jx,
             'header': json.dumps({
@@ -655,9 +670,10 @@ class Spider(Spider):
             }),
         }
 
-    def _get_jx_bases_from_js(self, player_from):
-        if player_from in self._js_jx_cache:
-            return self._js_jx_cache[player_from]
+    def _get_jx_bases_from_js(self, player_from, referer=None):
+        cache_key = f'{player_from}::{referer or ""}'
+        if cache_key in self._js_jx_cache:
+            return self._js_jx_cache[cache_key]
 
         js_candidates = [
             f'{self.host}/static/player/{player_from}.js',
@@ -667,24 +683,30 @@ class Spider(Spider):
         seen = set()
 
         for js_url in js_candidates:
-            js_text = self._fetch_html(js_url, timeout='fast')
+            js_text = self._fetch_html(js_url, timeout='fast', referer=referer)
             if not js_text:
                 continue
             cleaned_js = js_text.replace('\\/', '/')
             for jx_base in self._RE_JX_URL.findall(cleaned_js):
-                if self.host in jx_base and 'url=' not in jx_base:
+                if self.host in jx_base and not any(
+                    k in jx_base.lower() for k in ('url=', 'vid=', 'id=', 'v=', 'jx=')
+                ):
                     continue
                 if jx_base not in seen:
                     seen.add(jx_base)
                     collected.append(jx_base)
 
-        self._js_jx_cache[player_from] = collected
+        self._js_jx_cache[cache_key] = collected
         return collected
 
     def _resolve_via_player_js(self, player_from, video_url, referer):
         """讀取 MacCMS /static/player/{from}.js 並呼叫其內建解析接口"""
-        for jx_base in self._get_jx_bases_from_js(player_from):
-            full_jx = jx_base + urllib.parse.quote(video_url, safe='')
+        for jx_base in self._get_jx_bases_from_js(player_from, referer=referer):
+            if jx_base.endswith('='):
+                full_jx = jx_base + urllib.parse.quote(video_url, safe='')
+            else:
+                sep = '&' if '?' in jx_base else '?'
+                full_jx = f'{jx_base}{sep}url={urllib.parse.quote(video_url, safe="")}'
             extracted = self._fetch_and_extract(full_jx, referer=referer)
             if extracted:
                 return extracted
