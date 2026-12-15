@@ -14,14 +14,18 @@ class Spider(Spider):
     def __init__(self):
         super().__init__()
         self.site_url = "https://gqc.ink"
+        self.session = requests.Session()
         self.headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/124.0.0.0 Safari/537.36"
             ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
             "Referer": self.site_url + "/",
         }
+        self.session.headers.update(self.headers)
 
     def getName(self):
         return "共青春影院"
@@ -38,7 +42,6 @@ class Spider(Spider):
             {"type_id": "dongman", "type_name": "动漫"},
         ]
 
-        # 通用篩選配置（依你提供的短劇篩選面板與 MacCMS 規則建立）
         years = [{"n": "全部", "v": ""}] + [
             {"n": str(y), "v": str(y)} for y in range(2026, 2010, -1)
         ]
@@ -103,25 +106,11 @@ class Spider(Spider):
         return {"class": classes, "filters": filters}
 
     def homeVideoContent(self):
-        # 預設首頁載入短劇分類第一頁
-        videos = self._parse_cards(f"{self.site_url}/fenlei/duanju.html")
+        videos = self._fetch_category_videos("duanju", "1", {})
         return {"list": videos}
 
     def categoryContent(self, tid, pg, filter, extend):
-        extend = extend or {}
-        area = quote(extend.get("area", ""))
-        v_class = quote(extend.get("class", ""))
-        year = quote(extend.get("year", ""))
-        page_str = "" if str(pg) == "1" else str(pg)
-
-        # MacCMS vodshow 12 欄位規則:
-        # {0:tid}-{1:area}-{2:by}-{3:class}-{4:lang}-{5:letter}-{6:level}-{7:order}-{8:page}-{9:state}-{10:tag}-{11:year}.html
-        url = (
-            f"{self.site_url}/vodshow/"
-            f"{tid}-{area}--{v_class}-----{page_str}---{year}.html"
-        )
-
-        videos = self._parse_cards(url)
+        videos = self._fetch_category_videos(tid, str(pg), extend or {})
         return {
             "list": videos,
             "page": int(pg),
@@ -137,24 +126,25 @@ class Spider(Spider):
         if not soup:
             return {"list": []}
 
-        # 標題與海報
         title_el = soup.select_one("h1.fed-part-eone, .fed-deta-content h1, .fed-list-title")
         vod_name = title_el.get_text(strip=True) if title_el else ""
 
         pic_el = soup.select_one(".fed-deta-images .fed-list-pics, a.fed-list-pics")
         vod_pic = ""
         if pic_el:
-            vod_pic = pic_el.get("data-original") or self._extract_bg_url(pic_el.get("style", ""))
+            vod_pic = (
+                pic_el.get("data-original")
+                or self._extract_bg_url(pic_el.get("style", ""))
+                or ""
+            )
             vod_pic = urljoin(self.site_url, vod_pic)
 
-        # 簡介與狀態備註
         remarks_el = soup.select_one(".fed-list-remarks")
         vod_remarks = remarks_el.get_text(strip=True) if remarks_el else ""
 
         desc_el = soup.select_one(".fed-deta-content .fed-part-esan, .fed-tabs-info .fed-part-esan")
         vod_content = desc_el.get_text(strip=True) if desc_el else ""
 
-        # 解析播放線路與選集（fed 模板常見結構）
         play_from_list = []
         play_url_list = []
 
@@ -176,7 +166,6 @@ class Spider(Spider):
                 play_from_list.append(tab_name)
                 play_url_list.append("#".join(episodes))
 
-        # 若上述選擇器未抓到選集，退回通用播放連結匹配
         if not play_url_list:
             fallback_links = soup.select('a[href*="/bofang/"], a[href*="/vodplay/"], a[href*="/play/"]')
             episodes = []
@@ -203,7 +192,6 @@ class Spider(Spider):
         return {"list": [vod]}
 
     def searchContent(self, key, quick, pg="1"):
-        # MacCMS 標準搜尋路徑，若站點有自訂搜尋網址可在此調整
         search_url = f"{self.site_url}/vodsearch/{quote(key)}----------{pg}---.html"
         videos = self._parse_cards(search_url)
         return {"list": videos, "page": int(pg)}
@@ -214,18 +202,15 @@ class Spider(Spider):
 
         real_url = ""
         if soup:
-            # 1. 優先讀取你提供的 iframe 屬性 data-play
             iframe = soup.select_one("iframe#fed-play-iframe, iframe.fed-play-iframe")
             if iframe:
                 real_url = (iframe.get("data-play") or "").strip()
-                # 若 data-play 為空，嘗試從 iframe src 的 url= 參數提取
                 if not real_url:
                     src = iframe.get("src", "")
                     m = re.search(r"[?&]url=([^&]+)", src)
                     if m:
                         real_url = m.group(1)
 
-            # 2. 備援：從頁面 player_aaaa 腳本變數中正則提取 m3u8 / mp4
             if not real_url:
                 html = str(soup)
                 m = re.search(r'"url"\s*:\s*"([^"]+\.(?:m3u8|mp4)[^"]*)"', html)
@@ -234,13 +219,12 @@ class Spider(Spider):
 
         if real_url:
             return {
-                "parse": 0,  # 直連播放
+                "parse": 0,
                 "playUrl": "",
                 "url": real_url,
                 "header": json.dumps(self.headers),
             }
 
-        # 若未提取到直連，交給 TVBox 內建嗅探開啟播放頁
         return {
             "parse": 1,
             "playUrl": "",
@@ -250,9 +234,33 @@ class Spider(Spider):
 
     # ----------------- 內部輔助方法 -----------------
 
+    def _fetch_category_videos(self, tid, pg, extend):
+        area = quote(extend.get("area", ""))
+        v_class = quote(extend.get("class", ""))
+        year = quote(extend.get("year", ""))
+        page_str = "" if str(pg) == "1" else str(pg)
+
+        candidate_urls = [
+            f"{self.site_url}/vodshow/{tid}-{area}--{v_class}-----{page_str}---{year}.html",
+        ]
+        # 若無篩選條件，多帶一組 /fenlei/ 候選路徑
+        if not area and not v_class and not year:
+            if str(pg) == "1":
+                candidate_urls.append(f"{self.site_url}/fenlei/{tid}.html")
+            else:
+                candidate_urls.append(f"{self.site_url}/fenlei/{tid}-{pg}.html")
+
+        for url in candidate_urls:
+            videos = self._parse_cards(url)
+            if videos:
+                return videos
+        return []
+
     def _get_soup(self, url):
         try:
-            resp = requests.get(url, headers=self.headers, timeout=12)
+            resp = self.session.get(url, timeout=12)
+            if resp.status_code != 200:
+                return None
             resp.encoding = resp.apparent_encoding or "utf-8"
             return BeautifulSoup(resp.text, "html.parser")
         except Exception:
@@ -264,25 +272,37 @@ class Spider(Spider):
             return []
 
         videos = []
-        for item in soup.select("li.fed-list-item"):
+        items = soup.select("li.fed-list-item")
+        for item in items:
             pic_a = item.select_one("a.fed-list-pics")
-            title_a = item.select_one("a.fed-list-title")
+            title_a = item.select_one("a.fed-list-title") or pic_a
             if not title_a:
                 continue
 
-            vod_id = title_a.get("href", "").strip()
-            vod_name = title_a.get_text(strip=True)
+            vod_id = (title_a.get("href") or "").strip()
+            vod_name = (title_a.get("title") or title_a.get_text(strip=True) or "").strip()
+            if not vod_id or not vod_name:
+                continue
 
             vod_pic = ""
             if pic_a:
-                vod_pic = pic_a.get("data-original") or self._extract_bg_url(pic_a.get("style", ""))
+                vod_pic = (
+                    pic_a.get("data-original")
+                    or self._extract_bg_url(pic_a.get("style", ""))
+                    or ""
+                )
                 vod_pic = urljoin(self.site_url, vod_pic)
 
             remarks_el = item.select_one("span.fed-list-remarks")
             score_el = item.select_one("span.fed-list-score")
+            desc_el = item.select_one("span.fed-list-desc")
+
             remarks = remarks_el.get_text(strip=True) if remarks_el else ""
             score = score_el.get_text(strip=True) if score_el else ""
-            vod_remarks = f"{remarks} ({score})" if (remarks and score) else (remarks or score)
+            desc = desc_el.get_text(strip=True) if desc_el else ""
+
+            parts = [p for p in [remarks, score] if p]
+            vod_remarks = " / ".join(parts) if parts else desc
 
             videos.append(
                 {
