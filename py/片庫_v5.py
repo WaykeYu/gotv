@@ -1,6 +1,7 @@
 # coding=utf-8
 import base64
 import copy
+import html as html_lib
 import json
 import re
 from urllib.parse import quote, unquote, urljoin
@@ -8,10 +9,17 @@ from bs4 import BeautifulSoup
 import requests
 
 
+CHROME_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/158.0.0.0 Safari/537.36"
+)
+
+
 def _decode_stream_url(raw_url: str, encrypt: int = 0) -> str:
     if not raw_url:
         return ""
-    url_str = unquote(raw_url.strip())
+    url_str = unquote(html_lib.unescape(raw_url).strip())
     if encrypt == 2 or (
         not url_str.startswith("http") and re.fullmatch(r"[A-Za-z0-9+/=]+", url_str)
     ):
@@ -28,11 +36,7 @@ class Spider:
     def __init__(self):
         self.host = "https://4k01.pianku.online"
         self.headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/126.0.0.0 Safari/537.36"
-            ),
+            "User-Agent": CHROME_UA,
             "Referer": self.host + "/",
             "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
         }
@@ -207,7 +211,7 @@ class Spider:
         if not entry_match:
             return ""
 
-        entry_href = entry_match.group(1).replace("&amp;", "&").strip()
+        entry_href = html_lib.unescape(entry_match.group(1)).strip()
         entry_url = urljoin(play_url, entry_href)
 
         try:
@@ -228,11 +232,24 @@ class Spider:
                 re.I,
             )
             if bound_match:
-                return bound_match.group(1).replace("&amp;", "&").strip()
+                return html_lib.unescape(bound_match.group(1)).strip()
         except Exception:
             pass
 
         return entry_url
+
+    def _build_stream_headers(self, stream_url: str) -> dict:
+        lower = (stream_url or "").lower()
+        if "tc.qq.com" in lower or "lxyy.club" in lower:
+            return {
+                "User-Agent": CHROME_UA,
+                "Origin": "https://jx.lxyy.club",
+                "Referer": "https://jx.lxyy.club/",
+            }
+        return {
+            "User-Agent": self.headers["User-Agent"],
+            "Referer": self.host + "/",
+        }
 
     def homeContent(self, filter):
         classes = [
@@ -343,7 +360,8 @@ class Spider:
                 vod_director = txt.replace("导演：", "", 1).strip()
 
         desc_el = info.select_one(".detail-desc p, .detail-desc")
-        vod_content = desc_el.get_text(" ", strip=True) if desc_el else ""
+        raw_desc = desc_el.get_text(" ", strip=True) if desc_el else ""
+        vod_content = re.sub(r"^(?:剧情简介|简介)[:：\s]*", "", raw_desc).strip()
 
         vod_pic = ""
         for img in soup.select(".detail-pic img, .vod-pic img, img"):
@@ -391,12 +409,8 @@ class Spider:
             "Referer": play_url,
             "Origin": self.host,
         }
-        stream_headers = {
-            "User-Agent": self.headers["User-Agent"],
-            "Referer": self.host + "/",
-        }
         jx_headers = {
-            "User-Agent": self.headers["User-Agent"],
+            "User-Agent": CHROME_UA,
             "Origin": self.host,
             "Referer": self.host + "/",
         }
@@ -415,7 +429,6 @@ class Spider:
                 "msg": f"request error: {e}",
             }
 
-        # 1. 優先檢查 player_aaaa 中的直連 m3u8 / mp4
         m = re.search(r"var\s+player_\w+\s*=\s*(\{.*?\})\s*</script>", html, re.S)
         raw_player_url = ""
         if m:
@@ -431,22 +444,21 @@ class Spider:
                         "parse": 0,
                         "playUrl": "",
                         "url": raw_player_url,
-                        "header": stream_headers,
+                        "header": self._build_stream_headers(raw_player_url),
                     }
             except Exception:
                 pass
 
-        # 2. 檢查原始碼中是否有直接的 m3u8 / mp4 連結
         direct = re.search(r"https?://[^\s\"'<>\\]+\.(?:m3u8|mp4)[^\s\"'<>\\]*", html)
         if direct:
+            direct_url = unquote(direct.group(0))
             return {
                 "parse": 0,
                 "playUrl": "",
-                "url": unquote(direct.group(0)),
-                "header": stream_headers,
+                "url": direct_url,
+                "header": self._build_stream_headers(direct_url),
             }
 
-        # 3. 嘗試透過 /lxart/entry.php 抓出內層 #lx-bound-frame 的 jx 解析網址
         jx_url = self._extract_entry_jx_url(play_url, html, base_headers)
         if jx_url:
             return {
@@ -456,7 +468,6 @@ class Spider:
                 "header": jx_headers,
             }
 
-        # 4. 若 player_aaaa 帶有外部網頁位址，交由 TVBox 嗅探/解析（parse=1）
         if raw_player_url and raw_player_url.startswith("http"):
             return {
                 "parse": 1,
@@ -465,10 +476,9 @@ class Spider:
                 "header": base_headers,
             }
 
-        # 5. 其他 iframe 或回退 play_url
         iframe = re.search(r'<iframe[^>]+src=["\']([^"\']+)["\']', html, re.I)
         if iframe:
-            src_val = iframe.group(1).strip()
+            src_val = html_lib.unescape(iframe.group(1)).strip()
             if src_val:
                 return {
                     "parse": 1,
