@@ -10,7 +10,7 @@
     },
     {
       "key": "js_欧乐影院",
-      "name": "[JS] 欧乐影院 (96ms)",
+      "name": "[JS] 欧乐影院 (109ms)",
       "type": 3,
       "api": "./js/欧乐影院.js",
       "searchable": 1,
@@ -20,7 +20,7 @@
     },
     {
       "key": "js_cilixiong",
-      "name": "[JS] cilixiong (147ms)",
+      "name": "[JS] cilixiong (131ms)",
       "type": 3,
       "api": "./js/cilixiong.js",
       "searchable": 1,
@@ -30,7 +30,7 @@
     },
     {
       "key": "js_注视影视",
-      "name": "[JS] 注视影视 (263ms)",
+      "name": "[JS] 注视影视 (193ms)",
       "type": 3,
       "api": "./js/注视影视.js",
       "searchable": 1,
@@ -39,8 +39,18 @@
       "ext": "https://gaze.run"
     },
     {
+      "key": "js_嘀嗒影视",
+      "name": "[JS] 嘀嗒影视 (460ms)",
+      "type": 3,
+      "api": "./js/嘀嗒影视.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://www.didahd.pro"
+    },
+    {
       "key": "js_B站",
-      "name": "[JS] B站 (814ms)",
+      "name": "[JS] B站 (959ms)",
       "type": 3,
       "api": "./js/B站.js",
       "searchable": 1,
@@ -57,7 +67,7 @@
     },
     {
       "key": "js_xp天堂",
-      "name": "[JS] xp天堂 (1084ms)",
+      "name": "[JS] xp天堂 (1273ms)",
       "type": 3,
       "api": "./js/ss/xp天堂.js",
       "searchable": 1,
@@ -67,23 +77,13 @@
     },
     {
       "key": "js_央视频",
-      "name": "[JS] 央视频 (1225ms)",
+      "name": "[JS] 央视频 (1364ms)",
       "type": 3,
       "api": "./js/央视频.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "ext": "https://m.yangshipin.cn"
-    },
-    {
-      "key": "js_嘀嗒影视",
-      "name": "[JS] 嘀嗒影视 (1589ms)",
-      "type": 3,
-      "api": "./js/嘀嗒影视.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://www.didahd.pro"
     }
   ],
   "parses": [
