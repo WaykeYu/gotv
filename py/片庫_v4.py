@@ -100,7 +100,9 @@ class Spider:
     def _extract_videos(self, soup: BeautifulSoup, selector: str | None = None) -> list:
         videos = []
         seen_ids = set()
-        target_selector = selector or ".vod-grid .vod-item, .vod-item, a[href*='/voddetail/']"
+        target_selector = (
+            selector or ".vod-grid .vod-item, .vod-item, a[href*='/voddetail/']"
+        )
         for item in soup.select(target_selector):
             parsed = self._parse_vod_card(item)
             if not parsed or parsed["vod_id"] in seen_ids:
@@ -120,16 +122,25 @@ class Spider:
 
     def _classify_source(self, source_name: str) -> str:
         name_lower = (source_name or "").lower()
-        parse_keywords = ("腾讯", "奇异", "爱奇艺", "优酷", "芒果", "b站", "bilibili", "qq", "iqiyi", "youku", "官源", "jx")
+        parse_keywords = (
+            "腾讯",
+            "奇异",
+            "爱奇艺",
+            "优酷",
+            "芒果",
+            "b站",
+            "bilibili",
+            "qq",
+            "iqiyi",
+            "youku",
+            "官源",
+            "jx",
+        )
         if any(k in name_lower for k in parse_keywords):
             return "解析線路"
         return "直連線路"
 
     def _extract_play_sources(self, soup: BeautifulSoup):
-        """
-        支援 .play-source-section（.source-tab-item + .source-pane）與一般 /vodplay/ 連結。
-        將各線路分組為「直連線路」與「解析線路」，以 $$$ 分隔。
-        """
         grouped_episodes = {
             "直連線路": [],
             "解析線路": [],
@@ -157,8 +168,12 @@ class Spider:
                     if not href or href in seen_ep:
                         continue
                     seen_ep.add(href)
-                    ep_title = (a.get("title") or a.get_text(strip=True) or f"第{idx}集").strip()
-                    grouped_episodes[group_name].append(f"{ep_title} [{source_name}]${href}")
+                    ep_title = (
+                        a.get("title") or a.get_text(strip=True) or f"第{idx}集"
+                    ).strip()
+                    grouped_episodes[group_name].append(
+                        f"{ep_title} [{source_name}]${href}"
+                    )
 
         if not grouped_episodes["直連線路"] and not grouped_episodes["解析線路"]:
             seen_ep = set()
@@ -169,7 +184,9 @@ class Spider:
                 if not href or href in seen_ep:
                     continue
                 seen_ep.add(href)
-                ep_title = (a.get("title") or a.get_text(strip=True) or f"第{idx}集").strip()
+                ep_title = (
+                    a.get("title") or a.get_text(strip=True) or f"第{idx}集"
+                ).strip()
                 grouped_episodes["直連線路"].append(f"{ep_title}${href}")
 
         play_from = []
@@ -180,6 +197,42 @@ class Spider:
                 play_url.append("#".join(grouped_episodes[g_name]))
 
         return "$$$".join(play_from), "$$$".join(play_url)
+
+    def _extract_entry_jx_url(self, play_url: str, html: str, headers: dict) -> str:
+        entry_match = re.search(
+            r"""(?:data-lxart-player=["']|id=["']lx-go-player["'][^>]*src=["']|src=["'])([^"']*?/lxart/entry\.php[^"']*)""",
+            html,
+            re.I,
+        )
+        if not entry_match:
+            return ""
+
+        entry_href = entry_match.group(1).replace("&amp;", "&").strip()
+        entry_url = urljoin(play_url, entry_href)
+
+        try:
+            entry_headers = dict(headers)
+            entry_headers["Referer"] = play_url
+            resp = self.session.get(entry_url, headers=entry_headers, timeout=15)
+            resp.raise_for_status()
+            resp.encoding = resp.apparent_encoding or "utf-8"
+            entry_html = resp.text
+
+            bound_match = re.search(
+                r"""<iframe[^>]+id=["']lx-bound-frame["'][^>]+src=["']([^"']+)["']""",
+                entry_html,
+                re.I,
+            ) or re.search(
+                r"""<iframe[^>]+src=["'](https?://[^"']*jx[^"']*index\.php[^"']*)["']""",
+                entry_html,
+                re.I,
+            )
+            if bound_match:
+                return bound_match.group(1).replace("&amp;", "&").strip()
+        except Exception:
+            pass
+
+        return entry_url
 
     def homeContent(self, filter):
         classes = [
@@ -342,6 +395,11 @@ class Spider:
             "User-Agent": self.headers["User-Agent"],
             "Referer": self.host + "/",
         }
+        jx_headers = {
+            "User-Agent": self.headers["User-Agent"],
+            "Origin": self.host,
+            "Referer": self.host + "/",
+        }
 
         try:
             resp = self.session.get(play_url, headers=base_headers, timeout=15)
@@ -357,29 +415,23 @@ class Spider:
                 "msg": f"request error: {e}",
             }
 
-        # 1. 檢查 player_aaaa 中的直連 m3u8 / mp4 或外部網頁
+        # 1. 優先檢查 player_aaaa 中的直連 m3u8 / mp4
         m = re.search(r"var\s+player_\w+\s*=\s*(\{.*?\})\s*</script>", html, re.S)
+        raw_player_url = ""
         if m:
             try:
                 cfg = json.loads(m.group(1))
                 encrypt = int(cfg.get("encrypt", 0) or 0)
-                raw_url = _decode_stream_url(cfg.get("url", ""), encrypt)
+                raw_player_url = _decode_stream_url(cfg.get("url", ""), encrypt)
 
-                if raw_url and re.search(r"\.(?:m3u8|mp4)(?:$|\?)", raw_url, re.I):
+                if raw_player_url and re.search(
+                    r"\.(?:m3u8|mp4)(?:$|\?)", raw_player_url, re.I
+                ):
                     return {
                         "parse": 0,
                         "playUrl": "",
-                        "url": raw_url,
+                        "url": raw_player_url,
                         "header": stream_headers,
-                    }
-
-                # 若走「直連線路」但 player_aaaa 給的是非 m3u8 網頁，可改看 iframe / entry.php 或走 parse=1
-                if raw_url and raw_url.startswith("http"):
-                    return {
-                        "parse": 1,
-                        "playUrl": "",
-                        "url": raw_url,
-                        "header": base_headers,
                     }
             except Exception:
                 pass
@@ -394,20 +446,26 @@ class Spider:
                 "header": stream_headers,
             }
 
-        # 3. 檢查 lx-go-player iframe 或其他 iframe
-        lx_frame = re.search(
-            r'<iframe[^>]+id=["\']lx-go-player["\'][^>]+src=["\']([^"\']+)["\']',
-            html,
-            re.I,
-        )
-        if lx_frame:
+        # 3. 嘗試透過 /lxart/entry.php 抓出內層 #lx-bound-frame 的 jx 解析網址
+        jx_url = self._extract_entry_jx_url(play_url, html, base_headers)
+        if jx_url:
             return {
                 "parse": 1,
                 "playUrl": "",
-                "url": urljoin(play_url, lx_frame.group(1)),
+                "url": jx_url,
+                "header": jx_headers,
+            }
+
+        # 4. 若 player_aaaa 帶有外部網頁位址，交由 TVBox 嗅探/解析（parse=1）
+        if raw_player_url and raw_player_url.startswith("http"):
+            return {
+                "parse": 1,
+                "playUrl": "",
+                "url": raw_player_url,
                 "header": base_headers,
             }
 
+        # 5. 其他 iframe 或回退 play_url
         iframe = re.search(r'<iframe[^>]+src=["\']([^"\']+)["\']', html, re.I)
         if iframe:
             src_val = iframe.group(1).strip()
@@ -419,7 +477,6 @@ class Spider:
                     "header": base_headers,
                 }
 
-        # 4. 保底回傳 play_url，確保不會出現「地址: (无)」
         return {
             "parse": 1,
             "playUrl": "",
