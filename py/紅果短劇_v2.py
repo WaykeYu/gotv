@@ -182,7 +182,6 @@ class Spider(Spider):
         videos = []
         seen = set()
 
-        # 1. 解析 <li class="hl-list-item">（hl-vod-list 結構）
         for li_m in re.finditer(r"<li\b([^>]*)>(.*?)</li>", html, re.S | re.I):
             li_attrs, li_inner = li_m.group(1), li_m.group(2)
             li_cls_m = re.search(r'class=["\']([^"\']*)["\']', li_attrs, re.I)
@@ -231,7 +230,6 @@ class Spider(Spider):
                 "vod_remarks": remarks,
             })
 
-        # 2. 解析 <a class="hg-card"> 或其他含 /voddetail/ 的卡片
         for a_match in re.finditer(r"<a\b([^>]*)>(.*?)</a>", html, re.S | re.I):
             attrs, inner = a_match.group(1), a_match.group(2)
             class_m = re.search(r'class=["\']([^"\']*)["\']', attrs, re.I)
@@ -347,7 +345,6 @@ class Spider(Spider):
         year_param = str(ext.get("year", "") or "").strip()
         pg_str = "" if str(pg) == "1" else str(pg)
 
-        # 完整 vodshow 路由：/vodshow/{tid}--{by_param}-{cls_param}-{lang_param}-{letter_param}--{pg_str}-{res_param}-{year_param}.html
         url = (
             f"{self.site_url}/vodshow/{tid}--{by_param}-{cls_param}-{lang_param}-{letter_param}--"
             f"{pg_str}-{res_param}-{year_param}.html"
@@ -511,6 +508,8 @@ class Spider(Spider):
                     "playUrl": "",
                     "url": play_page,
                     "header": json.dumps(self.headers, ensure_ascii=False),
+                    "tls-verify": "no",
+                    "insecure": 1,
                 }
 
             html = self._fetch_html(play_page)
@@ -548,4 +547,6 @@ class Spider(Spider):
             "playUrl": "",
             "url": final_url,
             "header": json.dumps(self.headers, ensure_ascii=False),
+            "tls-verify": "no",
+            "insecure": 1,
         }
