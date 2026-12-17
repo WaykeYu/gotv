@@ -4,7 +4,7 @@ import json
 import re
 import sys
 from base64 import b64decode, b64encode
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 from pyquery import PyQuery as pq
 from requests import Session
 
@@ -82,6 +82,18 @@ class Spider(Spider):
         data = self.getpq()
         return {'list': self.getlist(data(".thumb-list--sidebar .thumb-list__item"))}
 
+    def _normalize_cat_path(self, raw_url):
+        """將完整分類網址正規化為相對路徑（保留 query，例如 /4k?formatFrozen=1）"""
+        if not raw_url:
+            return ""
+        if raw_url.startswith("http"):
+            parsed = urlparse(raw_url)
+            path = parsed.path or "/"
+            if parsed.query:
+                path = f"{path}?{parsed.query}"
+            return path
+        return raw_url if raw_url.startswith("/") else f"/{raw_url}"
+
     def categoryContent(self, tid, pg, filter, extend):
         vdata = []
         result = {}
@@ -110,12 +122,23 @@ class Spider(Spider):
         elif tid == '/categories':
             result['pagecount'] = pg
             data = self.getpq(tid)
-            self.cdata = self.getjsdata(data)
-            for i in self.cdata['layoutPage']['store']['popular']['assignable']:
+            items = data('.allCategories-07233 ul li:not(.showAll-07233) a[data-role="category-menu-link"]')
+            seen_ids = set()
+            for a in items.items():
+                name = a.text().strip()
+                raw_href = a.attr('data-url') or a.attr('href') or ''
+                cat_path = self._normalize_cat_path(raw_href)
+                if not name or not cat_path:
+                    continue
+                vod_id = f"two_click_{cat_path}"
+                if vod_id in seen_ids:
+                    continue
+                seen_ids.add(vod_id)
+                img_src = a('img').attr('src') or ''
                 vdata.append({
-                    'vod_id': "one_click_" + i.get('id'),
-                    'vod_name': i.get('name'),
-                    'vod_pic': '',
+                    'vod_id': vod_id,
+                    'vod_name': name,
+                    'vod_pic': img_src,
                     'vod_tag': 'folder',
                     'style': {'ratio': 1.33, 'type': 'rect'}
                 })
@@ -131,19 +154,6 @@ class Spider(Spider):
                     'vod_tag': 'folder',
                     'style': {'ratio': 1.33, 'type': 'rect'}
                 })
-        elif 'one_click' in tid:
-            result['pagecount'] = pg
-            tid = tid.split('click_')[-1]
-            for i in self.cdata['layoutPage']['store']['popular']['assignable']:
-                if i.get('id') == tid:
-                    for j in i['items']:
-                        vdata.append({
-                            'vod_id': f"two_click_" + j.get('url'),
-                            'vod_name': j.get('name'),
-                            'vod_pic': j.get('thumb'),
-                            'vod_tag': 'folder',
-                            'style': {'ratio': 1.33, 'type': 'rect'}
-                        })
         result['list'] = vdata
         return result
 
@@ -239,7 +249,6 @@ class Spider(Spider):
         except Exception as e:
             print(f"获取视频信息失败: {str(e)}")
 
-        # 整合指定的 master m3u8 並解析各畫質選集
         extra_master_url = "https://video-nss-b.xhcdn.com/Rned3CBfHu1-B0HbMjyvtA==,1797508800/media=hls4/multi=256x144:144p:,426x240:240p:,854x480:480p:,1280x720:720p:,1920x1080:1080p.7700b:,3840x2160:2160p.7700b:/023/506/382/_TPL_.av1.mp4.m3u8"
         try:
             variants = self.parse_master_m3u8(extra_master_url)
