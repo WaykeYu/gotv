@@ -2,6 +2,7 @@
 import ast
 import base64
 import gzip
+import html as html_lib
 import io
 import json
 import os
@@ -162,12 +163,26 @@ _actor_cache = None
 _TITLE_TAIL_RE = re.compile(r'\s*[-|]\s*AV\s*大平台.*$', re.S)
 _WS_RE = re.compile(r'\s+')
 _TAG_STRIP_RE = re.compile(r'<[^>]+>')
-_CARD_SPLIT_RE = re.compile(r'<a\b(?=[^>]*?href="[^"]*?(?:/video/detail/\d+|/tw/shorts/\d+)")')
-_CARD_ATTR_RE = re.compile(
-    r'[^>]*?href="(?:https?://[^"]*?)?(?:/video/detail/(\d+)|/tw/shorts/(\d+))"[^>]*?title="([^"]*)"',
-    re.S,
+
+# 新版 li 片卡解析正則
+_LI_SPLIT_RE = re.compile(r'<li\b[^>]*>', re.I)
+_DETAIL_HREF_RE = re.compile(
+    r'href="(?:https?://[^"/]+)?(?:/[a-z]{2})?/(?:video/detail/(\d+)|shorts/(\d+))"',
+    re.I,
 )
-_IMG_SRC_RE = re.compile(r'<img[^>]*?src="([^"]+)"')
+_A_TITLE_RE = re.compile(r'<a\b[^>]*?title="([^"]*)"', re.S | re.I)
+_H3_TEXT_RE = re.compile(r'<h3\b[^>]*>(.*?)</h3>', re.S | re.I)
+_IMG_SRC_RE = re.compile(r'<img\b[^>]*?(?:\bsrc|data-src|data-original)="([^"]+)"', re.I)
+_BADGE_SPAN_RE = re.compile(
+    r'<span\b[^>]*?(?:bg-blue-800|bg-fuchsia-700|bg-red-|bg-amber-|bg-emerald-)[^>]*>(.*?)</span>',
+    re.S | re.I,
+)
+
+# 詳情頁與分頁正則
+_SYNOPSIS_RE = re.compile(
+    r'<h2[^>]*>\s*劇情簡介\s*</h2>\s*<p[^>]*>(.*?)</p>',
+    re.S | re.I,
+)
 _DATE_RE = re.compile(r'(\d{4}/\d{2}/\d{2})')
 _PAGE_MAX_RE = re.compile(r'id="page"[^>]*?max="?(\d+)')
 _ACTOR_LINK_RE = re.compile(
@@ -502,43 +517,82 @@ class Spider(_BaseSpider):
 
     # ==================== 站内页解析 ====================
     def _clean_title(self, title):
-        t = _WS_RE.sub(' ', (title or '')).strip()
+        t = html_lib.unescape(title or '')
+        t = _TAG_STRIP_RE.sub(' ', t)
+        t = _WS_RE.sub(' ', t).strip()
         t = _TITLE_TAIL_RE.sub('', t)
         return t.strip(' -|')
 
+    def _extract_badges(self, seg):
+        badges = []
+        for m in _BADGE_SPAN_RE.finditer(seg or ''):
+            txt = _WS_RE.sub('', _TAG_STRIP_RE.sub('', html_lib.unescape(m.group(1)))).strip()
+            if txt and txt not in badges:
+                badges.append(txt)
+        return badges
+
+    def _extract_card_pic(self, seg):
+        for m in _IMG_SRC_RE.finditer(seg or ''):
+            u = (m.group(1) or '').strip()
+            if not u or u.lower().startswith('data:'):
+                continue
+            if u.startswith('//'):
+                return 'https:' + u
+            if u.startswith('/'):
+                return urljoin(self.rawSite + '/', u)
+            return u
+        return ''
+
+    def _extract_synopsis(self, html):
+        if not html:
+            return ''
+        m = _SYNOPSIS_RE.search(html)
+        if not m:
+            return ''
+        txt = html_lib.unescape(m.group(1))
+        txt = _TAG_STRIP_RE.sub(' ', txt)
+        return _WS_RE.sub(' ', txt).strip()
+
     def _cards(self, html):
+        """新版 li 片卡解析：支援一般影片 /video/detail/{id} 與短影片 /tw/shorts/{id}"""
         out = []
         if not html:
             return out
-        parts = _CARD_SPLIT_RE.split(html)
+        blocks = _LI_SPLIT_RE.split(html)[1:]
         seen = set()
-        for seg in parts[1:]:
-            m = _CARD_ATTR_RE.match(seg)
-            if not m:
+        for seg in blocks:
+            hm = _DETAIL_HREF_RE.search(seg)
+            if not hm:
                 continue
-            vnum, snum, raw_title = m.group(1), m.group(2), m.group(3)
+            vnum, snum = hm.group(1), hm.group(2)
             vid = ('s' + snum) if snum else vnum
             if not vid or vid in seen:
                 continue
+
+            h3m = _H3_TEXT_RE.search(seg)
+            tm = _A_TITLE_RE.search(seg)
+            raw_title = (h3m.group(1) if h3m else '') or (tm.group(1) if tm else '')
             title = self._clean_title(raw_title)
             if not title:
                 continue
+
             seen.add(vid)
-            pm = _IMG_SRC_RE.search(seg)
-            pic = pm.group(1) if pm else ''
-            if pic.startswith('//'):
-                pic = 'https:' + pic
+            pic = self._extract_card_pic(seg)
+
             dm = _DATE_RE.search(seg)
-            remark = dm.group(1) if dm else ''
+            date_str = dm.group(1) if dm else ''
+            badges = self._extract_badges(seg)
+            remark_parts = [p for p in (date_str, '·'.join(badges)) if p]
+
             out.append({
                 'vod_id': vid,
                 'vod_name': title,
                 'vod_pic': self._pic_url(pic) if pic else '',
-                'vod_remarks': remark,
+                'vod_remarks': ' | '.join(remark_parts),
             })
         return out
 
-    def _pagecount(self, html, per_page=PAGE_SIZE, got=0):
+    def _pagecount(self, html, per_page=PAGE_SIZE, got=0, current_page=1):
         if not html:
             return 0
         m = _PAGE_MAX_RE.search(html)
@@ -547,7 +601,9 @@ class Spider(_BaseSpider):
                 return int(m.group(1))
             except Exception:
                 return 0
-        return 0
+        if got >= per_page:
+            return int(current_page or 1) + 1
+        return 1 if got > 0 else 0
 
     def _dt_dd(self, html, label):
         if not html:
@@ -562,7 +618,7 @@ class Spider(_BaseSpider):
     def _links_of(self, block, pattern):
         out = []
         for m in re.finditer(pattern, block or '', re.S):
-            name = _WS_RE.sub(' ', _TAG_STRIP_RE.sub('', m.group(2))).strip()
+            name = self._clean_title(m.group(2))
             if name and name not in out:
                 out.append(name)
         return out
@@ -635,7 +691,7 @@ class Spider(_BaseSpider):
         base = self._resolve_base(tid, ext)
         html = self._get_page(base, p)
         items = self._cards(html)
-        pagecount = self._pagecount(html, got=len(items))
+        pagecount = self._pagecount(html, got=len(items), current_page=p)
         if str(tid) in NO_PAGING and not ext.get('tag') and not ext.get('actor'):
             pagecount = 1
         return {
@@ -669,7 +725,7 @@ class Spider(_BaseSpider):
         hm = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.S)
         title = ''
         if hm:
-            title = _WS_RE.sub(' ', _TAG_STRIP_RE.sub('', hm.group(1))).strip()
+            title = self._clean_title(hm.group(1))
             title = re.sub(r'^[^|]*\|\s*短影片\s*\|\s*', '', title)
         title = self._clean_title(title) or f'短影片 {vid}'
 
@@ -688,9 +744,16 @@ class Spider(_BaseSpider):
 
         kids = []
         for m in re.finditer(r'<a\b[^>]*?href="[^"]*?/tw/video/[a-zA-Z0-9\-_]+"[^>]*?>([^<]{1,20})</a>', html, re.S):
-            n = self._clean_title(_TAG_STRIP_RE.sub('', m.group(1)))
+            n = self._clean_title(m.group(1))
             if n and n not in kids and len(kids) < 12:
                 kids.append(n)
+
+        synopsis = self._extract_synopsis(html)
+        content_parts = []
+        if synopsis:
+            content_parts.append('剧情简介：' + synopsis)
+        if kids:
+            content_parts.append('标签：' + '、'.join(kids))
 
         return {
             'vod_id': 's' + str(vid),
@@ -698,7 +761,7 @@ class Spider(_BaseSpider):
             'vod_pic': pic,
             'vod_remarks': date or '短影片',
             'vod_year': (date[:4] if date else ''),
-            'vod_content': ('标签：' + '、'.join(kids)) if kids else '',
+            'vod_content': '\n'.join(content_parts),
             'vod_play_from': 'AV大平台',
             'vod_play_url': '正片$' + play_url,
         }
@@ -712,7 +775,7 @@ class Spider(_BaseSpider):
         title = self._clean_title(tm.group(1)) if tm else ''
         if not title:
             hm = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.S)
-            title = self._clean_title(_TAG_STRIP_RE.sub('', hm.group(1))) if hm else f'影片 {vid}'
+            title = self._clean_title(hm.group(1)) if hm else f'影片 {vid}'
         if '|' in title and len(title) > 90:
             title = re.sub(r'^.*?\|', '', title).strip()
         if not title:
@@ -739,11 +802,12 @@ class Spider(_BaseSpider):
             self._dt_dd(html, '標籤'),
             re.S,
         ):
-            n = self._clean_title(_TAG_STRIP_RE.sub('', m.group(1)))
+            n = self._clean_title(m.group(1))
             if n and n not in tag_names:
                 tag_names.append(n)
 
-        maker = _WS_RE.sub(' ', _TAG_STRIP_RE.sub('', self._dt_dd(html, '製作商'))).strip()
+        maker = self._clean_title(self._dt_dd(html, '製作商'))
+        synopsis = self._extract_synopsis(html)
 
         lm = re.search(r"loadFilm\('([^']+)'\)", html)
         if lm:
@@ -754,6 +818,8 @@ class Spider(_BaseSpider):
             play_url = f'{self.rawSite}/trailer/{vid}'
 
         content_parts = []
+        if synopsis:
+            content_parts.append('剧情简介：' + synopsis)
         if tag_names:
             content_parts.append('标签：' + '、'.join(tag_names))
         if maker:
@@ -784,8 +850,8 @@ class Spider(_BaseSpider):
         return {
             'list': _sanitize_list(items),
             'page': p,
-            'pagecount': self._pagecount(html, got=len(items)),
-            'limit': 12,
+            'pagecount': self._pagecount(html, got=len(items), current_page=p),
+            'limit': PAGE_SIZE,
             'total': len(items),
         }
 
@@ -870,7 +936,6 @@ class Spider(_BaseSpider):
             return True
         try:
             d = float(dur)
-            # 僅針對極短片且帶明顯廣告或片頭/片尾標記時判定，避免誤殺正常短切片
             if 0 < d <= 0.6 and any(k in u for k in ('ad', 'promo', 'bumper', 'pre', 'post')):
                 return True
         except Exception:
