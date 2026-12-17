@@ -2,7 +2,7 @@
 import re
 import base64
 import json
-from urllib.parse import urljoin
+from urllib.parse import urljoin, quote, unquote
 import requests
 import urllib3
 from base.spider import Spider
@@ -38,8 +38,6 @@ class Spider(Spider):
             "Referer": self.base_url + "/",
             "Authorization": f"Bearer {self.token}",
         }
-        # 依前端 van-tabs 順序整理的 19 個分類名稱
-        # 已確認 342 對應「AI换脸」，其餘 typeId 可在點選各分頁時逐步對齊
         self.classes = [
             {"type_name": "首页", "type_id": "cate:347"},
             {"type_name": "最新视频", "type_id": "cate:358"},
@@ -72,7 +70,6 @@ class Spider(Spider):
             self.headers["Authorization"] = f"Bearer {self.token}"
 
     def _decrypt_data(self, b64_data, key_str):
-        """解開 API 回傳的 URL-safe Base64 + XOR 加密 data"""
         if not b64_data or not key_str:
             return None
         try:
@@ -178,58 +175,53 @@ class Spider(Spider):
             "vod_remarks": remarks,
         }
 
-    def _resolve_hls_play_url(self, play_key_or_url):
-        val = str(play_key_or_url or "").strip()
-        if not val:
-            return ""
-        if val.startswith("http") and ".m3u8" in val:
-            return val
-
-        hls_path = f"/api/v2/home/public/video/long/hls/m3u8/{val}"
-        payload = self._request_parse(
-            self.m338_base, hls_path, params={"cdnId": self.cdn_id}
+    def _ts_to_m3u8_candidates(self, ts_url):
+        """依 .ts 路徑推導同目錄可能的 .m3u8 候選位址"""
+        candidates = []
+        m_res = re.match(
+            r"^(https?://[^/]+/\d+/[^/]+/.+?/)([^/]+?_)(\d+p)_\d+\.ts(?:\?.*)?$",
+            ts_url,
         )
-        print(f"[VV] m338 payload for {val}: {str(payload)[:300]}")
+        if m_res:
+            prefix, base_name, res = m_res.group(1), m_res.group(2), m_res.group(3)
+            candidates.append(f"{prefix}{base_name}{res}.m3u8")
+            candidates.append(f"{prefix}{base_name.rstrip('_')}.m3u8")
+            return candidates
 
-        m3u8_text = ""
-        if isinstance(payload, dict):
-            if payload.get("m3u8_content"):
-                m3u8_text = payload["m3u8_content"]
+        m_base = re.match(
+            r"^(https?://[^/]+/\d+/[^/]+/.+?/)([^/]+?)_\d+\.ts(?:\?.*)?$",
+            ts_url,
+        )
+        if m_base:
+            prefix, base_name = m_base.group(1), m_base.group(2)
+            candidates.append(f"{prefix}{base_name}.m3u8")
+        return candidates
+
+    def _rewrite_m3u8(self, m3u8_text, base_url):
+        lines = []
+        for raw_line in m3u8_text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith("#"):
+                # 若 #EXT-X-KEY 內有相對 URI 也一併補全
+                def _repl_uri(m):
+                    u = m.group(1).strip('"')
+                    if not u.startswith("http"):
+                        u = urljoin(base_url, u.lstrip("/"))
+                    return f'URI="{u}"'
+
+                lines.append(re.sub(r'URI=("[^"]+"|[^\s,]+)', _repl_uri, line))
+            elif line.startswith("http://") or line.startswith("https://"):
+                lines.append(line)
             else:
-                for k in [
-                    "playUrl", "videoUrl", "m3u8", "m3u8Url",
-                    "hlsUrl", "url", "m3u8_url", "streamUrl", "link"
-                ]:
-                    v = payload.get(k)
-                    if isinstance(v, str) and v.strip():
-                        if v.strip().startswith("http"):
-                            return v.strip()
-                        if "#EXTM3U" in v:
-                            m3u8_text = v
-                            break
-        elif isinstance(payload, str):
-            s = payload.strip()
-            if s.startswith("http"):
-                return s
-            if "#EXTM3U" in s:
-                m3u8_text = s
+                lines.append(urljoin(base_url, line.lstrip("/")))
+        return "\n".join(lines) + "\n"
 
-        if m3u8_text:
-            base_ref = "https://ww988.sseyy2.uno/encryption-ts/m3u8_video/go/"
-            fixed_lines = []
-            for line in m3u8_text.splitlines():
-                line_s = line.strip()
-                if not line_s or line_s.startswith("#"):
-                    fixed_lines.append(line_s)
-                elif line_s.startswith("http"):
-                    fixed_lines.append(line_s)
-                else:
-                    fixed_lines.append(urljoin(base_ref, line_s.lstrip("/")))
-            fixed_m3u8 = "\n".join(fixed_lines)
-            b64_m3u8 = base64.b64encode(fixed_m3u8.encode("utf-8")).decode("ascii")
-            return f"data:application/vnd.apple.mpegurl;base64,{b64_m3u8}"
-
-        return f"{self.m338_base}{hls_path}?cdnId={self.cdn_id}"
+    def _build_proxy_url(self, play_source):
+        encoded = quote(str(play_source or "").strip(), safe="")
+        # 透過 Spider 內建代理介面轉發播放清單，避免 data: URI 與防盜限制
+        return f"proxy://do=vv_m3u8&src={encoded}"
 
     def homeContent(self, filter):
         videos = []
@@ -310,9 +302,10 @@ class Spider(Spider):
                             vod["vod_pic"] = str(
                                 info.get("cover") or info.get("coverUrl") or ""
                             )
-                            vod["vod_content"] = str(
+                            desc_raw = str(
                                 info.get("description") or info.get("content") or ""
                             )
+                            vod["vod_content"] = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", desc_raw)).strip()
                             candidate = (
                                 info.get("playKey")
                                 or info.get("m3u8Key")
@@ -328,7 +321,7 @@ class Spider(Spider):
                     except Exception:
                         continue
 
-            play_url = self._resolve_hls_play_url(play_source or vod_id)
+            play_url = self._build_proxy_url(play_source or vod_id)
             vod["vod_play_url"] = f"正片${play_url}"
         except Exception as e:
             print(f"detailContent error: {e}")
@@ -358,7 +351,7 @@ class Spider(Spider):
 
     def playerContent(self, flag, id, vipFlags):
         is_direct = bool(
-            id.startswith("data:")
+            id.startswith("proxy://")
             or re.search(r"\.(m3u8|mp4|ts)(\?|$)", id, re.IGNORECASE)
         )
         play_headers = {
@@ -366,8 +359,8 @@ class Spider(Spider):
             "sec-ch-ua": self.headers["sec-ch-ua"],
             "sec-ch-ua-mobile": "?0",
             "sec-ch-ua-platform": '"Windows"',
-            "Referer": "https://ath.ath1yl8.com:51222/",
-            "Origin": "https://ath.ath1yl8.com:51222",
+            "Referer": self.base_url + "/",
+            "Origin": self.base_url,
         }
         return {
             "parse": 0 if is_direct else 1,
@@ -377,4 +370,59 @@ class Spider(Spider):
         }
 
     def localProxy(self, param):
-        return None
+        src = unquote(str(param.get("src") or "")).strip()
+        if not src:
+            return [404, "text/plain; charset=utf-8", "missing src"]
+
+        m3u8_text = ""
+        base_ref = "https://ww988.sseyy2.uno/encryption-ts/m3u8_video/go/"
+
+        if src.startswith("http") and ".m3u8" in src:
+            base_ref = src.rsplit("/", 1)[0] + "/"
+            resp = requests.get(src, headers=self.headers, timeout=15, verify=False)
+            resp.encoding = "utf-8"
+            m3u8_text = resp.text
+        elif src.endswith(".ts"):
+            for cand in self._ts_to_m3u8_candidates(src):
+                try:
+                    resp = requests.get(cand, headers=self.headers, timeout=10, verify=False)
+                    if resp.status_code == 200 and "#EXTM3U" in resp.text:
+                        base_ref = cand.rsplit("/", 1)[0] + "/"
+                        m3u8_text = resp.text
+                        break
+                except Exception:
+                    continue
+        else:
+            hls_path = f"/api/v2/home/public/video/long/hls/m3u8/{src}"
+            payload = self._request_parse(
+                self.m338_base, hls_path, params={"cdnId": self.cdn_id}
+            )
+            if isinstance(payload, dict):
+                if payload.get("m3u8_content"):
+                    m3u8_text = payload["m3u8_content"]
+                else:
+                    for k in [
+                        "playUrl", "videoUrl", "m3u8", "m3u8Url",
+                        "hlsUrl", "url", "m3u8_url", "streamUrl", "link"
+                    ]:
+                        v = payload.get(k)
+                        if isinstance(v, str) and v.strip():
+                            if v.strip().startswith("http"):
+                                base_ref = v.strip().rsplit("/", 1)[0] + "/"
+                                r2 = requests.get(
+                                    v.strip(), headers=self.headers, timeout=15, verify=False
+                                )
+                                r2.encoding = "utf-8"
+                                m3u8_text = r2.text
+                                break
+                            if "#EXTM3U" in v:
+                                m3u8_text = v
+                                break
+            elif isinstance(payload, str) and "#EXTM3U" in payload:
+                m3u8_text = payload
+
+        if m3u8_text and "#EXTM3U" in m3u8_text:
+            rewritten = self._rewrite_m3u8(m3u8_text, base_ref)
+            return [200, "application/vnd.apple.mpegurl; charset=utf-8", rewritten]
+
+        return [404, "text/plain; charset=utf-8", "m3u8 not found"]
