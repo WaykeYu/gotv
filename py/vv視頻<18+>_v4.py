@@ -15,6 +15,7 @@ class Spider(Spider):
         super().__init__()
         self.base_url = "https://it3.it36zx.com:25118"
         self.api_base = "https://apissss.xn--d9u11dw2l41at78afwi.xn--fiqs8s"
+        self.m338_base = "https://m338.xn--d9u11dw2l41at78afwi.xn--fiqs8s"
         self.channel = "vvqddh"
         self.cdn_id = "22"
         self.token = (
@@ -88,8 +89,8 @@ class Spider(Spider):
             print(f"_decrypt_data error: {e}")
             return None
 
-    def _api_get(self, path, params=None):
-        url = urljoin(self.api_base + "/", path.lstrip("/"))
+    def _request_parse(self, base_host, path, params=None):
+        url = urljoin(base_host.rstrip("/") + "/", path.lstrip("/"))
         resp = requests.get(
             url, headers=self.headers, params=params, timeout=15, verify=False
         )
@@ -107,6 +108,9 @@ class Spider(Spider):
             if dec is not None:
                 return dec
         return j
+
+    def _api_get(self, path, params=None):
+        return self._request_parse(self.api_base, path, params=params)
 
     def _extract_video_list(self, payload):
         if isinstance(payload, list):
@@ -182,24 +186,50 @@ class Spider(Spider):
             return val
 
         hls_path = f"/api/v2/home/public/video/long/hls/m3u8/{val}"
-        payload = self._api_get(hls_path, params={"cdnId": self.cdn_id})
+        payload = self._request_parse(
+            self.m338_base, hls_path, params={"cdnId": self.cdn_id}
+        )
+        print(f"[VV] m338 payload for {val}: {str(payload)[:300]}")
+
+        m3u8_text = ""
         if isinstance(payload, dict):
             if payload.get("m3u8_content"):
-                b64_m3u8 = base64.b64encode(
-                    payload["m3u8_content"].encode("utf-8")
-                ).decode("ascii")
-                return f"data:application/vnd.apple.mpegurl;base64,{b64_m3u8}"
-            for k in ["playUrl", "videoUrl", "m3u8", "m3u8Url", "hlsUrl", "url", "m3u8_url"]:
-                if isinstance(payload.get(k), str) and payload[k].startswith("http"):
-                    return payload[k]
+                m3u8_text = payload["m3u8_content"]
+            else:
+                for k in [
+                    "playUrl", "videoUrl", "m3u8", "m3u8Url",
+                    "hlsUrl", "url", "m3u8_url", "streamUrl", "link"
+                ]:
+                    v = payload.get(k)
+                    if isinstance(v, str) and v.strip():
+                        if v.strip().startswith("http"):
+                            return v.strip()
+                        if "#EXTM3U" in v:
+                            m3u8_text = v
+                            break
         elif isinstance(payload, str):
-            if payload.startswith("http"):
-                return payload
-            if payload.lstrip().startswith("#EXTM3U"):
-                b64_m3u8 = base64.b64encode(payload.encode("utf-8")).decode("ascii")
-                return f"data:application/vnd.apple.mpegurl;base64,{b64_m3u8}"
+            s = payload.strip()
+            if s.startswith("http"):
+                return s
+            if "#EXTM3U" in s:
+                m3u8_text = s
 
-        return f"{self.api_base}{hls_path}?cdnId={self.cdn_id}"
+        if m3u8_text:
+            base_ref = "https://ww988.sseyy2.uno/encryption-ts/m3u8_video/go/"
+            fixed_lines = []
+            for line in m3u8_text.splitlines():
+                line_s = line.strip()
+                if not line_s or line_s.startswith("#"):
+                    fixed_lines.append(line_s)
+                elif line_s.startswith("http"):
+                    fixed_lines.append(line_s)
+                else:
+                    fixed_lines.append(urljoin(base_ref, line_s.lstrip("/")))
+            fixed_m3u8 = "\n".join(fixed_lines)
+            b64_m3u8 = base64.b64encode(fixed_m3u8.encode("utf-8")).decode("ascii")
+            return f"data:application/vnd.apple.mpegurl;base64,{b64_m3u8}"
+
+        return f"{self.m338_base}{hls_path}?cdnId={self.cdn_id}"
 
     def homeContent(self, filter):
         videos = []
