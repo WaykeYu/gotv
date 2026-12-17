@@ -2,8 +2,18 @@
   "spider": "./jar/xs.jar",
   "sites": [
     {
+      "key": "js_注视影视",
+      "name": "[JS] 注视影视 (48ms)",
+      "type": 3,
+      "api": "./js/注视影视.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": "https://gaze.run"
+    },
+    {
       "key": "js_欧乐影院",
-      "name": "[JS] 欧乐影院 (112ms)",
+      "name": "[JS] 欧乐影院 (76ms)",
       "type": 3,
       "api": "./js/欧乐影院.js",
       "searchable": 1,
@@ -19,18 +29,8 @@
       "ext": "./js/ss/pronlulu.json"
     },
     {
-      "key": "js_注视影视",
-      "name": "[JS] 注视影视 (139ms)",
-      "type": 3,
-      "api": "./js/注视影视.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "ext": "https://gaze.run"
-    },
-    {
       "key": "js_cilixiongp",
-      "name": "[JS] cilixiongp (324ms)",
+      "name": "[JS] cilixiongp (92ms)",
       "type": 3,
       "api": "./js/cilixiongp.js",
       "searchable": 1,
@@ -40,7 +40,7 @@
     },
     {
       "key": "js_嘀嗒影视",
-      "name": "[JS] 嘀嗒影视 (327ms)",
+      "name": "[JS] 嘀嗒影视 (331ms)",
       "type": 3,
       "api": "./js/嘀嗒影视.js",
       "searchable": 1,
@@ -49,18 +49,18 @@
       "ext": "https://www.didahd.pro"
     },
     {
-      "key": "js_xp天堂",
-      "name": "[JS] xp天堂 (922ms)",
+      "key": "js_央视频",
+      "name": "[JS] 央视频 (571ms)",
       "type": 3,
-      "api": "./js/ss/xp天堂.js",
+      "api": "./js/央视频.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://attack.bjidvlyog.com"
+      "ext": "https://m.yangshipin.cn"
     },
     {
       "key": "js_B站",
-      "name": "[JS] B站 (986ms)",
+      "name": "[JS] B站 (994ms)",
       "type": 3,
       "api": "./js/B站.js",
       "searchable": 1,
@@ -69,14 +69,14 @@
       "ext": "https://www.bilibili.com"
     },
     {
-      "key": "js_央视频",
-      "name": "[JS] 央视频 (1580ms)",
+      "key": "js_xp天堂",
+      "name": "[JS] xp天堂 (1149ms)",
       "type": 3,
-      "api": "./js/央视频.js",
+      "api": "./js/ss/xp天堂.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
-      "ext": "https://m.yangshipin.cn"
+      "ext": "https://attack.bjidvlyog.com"
     },
     {
       "key": "农民影视",
