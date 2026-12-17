@@ -1,32 +1,5 @@
 # coding=utf-8
-# =============================================================================
-# AV大平台（porndav.com）四壳 Python Spider
-# -----------------------------------------------------------------------------
-# 站点形态：Laravel + Livewire 定制站（非苹果CMS / 非苹果系 JSON 接口）
-# 入口域名：https://porndav.com   （语言前缀 /tw/，可用 /cn/ /en/ 同构切换）
-#
-# 取流路线（已实测）：
-#   · 列表 / 详情 / 搜索 / 分类  —— 全部免登录，服务端直出 HTML，正则解析即可
-#   · 播放                      —— 详情页脚本内联注入 loadFilm('{HOST}/trailer/{id}')
-#                                 该地址直接吐出标准 HLS（media playlist），
-#                                 分片走 5a439.sh06.co，AES-128 加密，key 地址
-#                                 https://skey.sh06.co/key/en.key，全程无需登录
-#   · 免费馆（/tw/live/free）   —— 页面内联 loadLiveFilm('...flv?token=..&ip=..')
-#                                 该 token 与请求方 IP 绑定，换设备即失效，故只做解析保留
-#
-# 说明：详情页 og:video:duration 给的是正片时长，而 /trailer/{id} 固定为 90s 试看；
-#      正片流由服务端在「已登录 + 已购」会话下另行下发，未登录态拿不到，本源统一走
-#      /trailer/{id} 免登录取流（详见交付说明）。
-#
-# 分类体系：一级分类 10 个（快速选片 / 类型 / 限时免费 / 免费馆）
-#           + 子分类 320 个标签（filters，全量从 /tw/tag 抓取）
-#           + 演员筛选器（filters，主页运行时从 /tw/actors 动态拉热门演员）
-#
-# 铁律17：广告预检 has_ads=False —— 实测 /trailer/{id} 返回的 m3u8 为纯试看切片，
-#        无贴片广告段；仍保留完整 m3u8 清洗链路（localProxy + _clean_m3u8 +
-#        _is_ad_segment），以应对 CDN 侧策略变化。
-# =============================================================================
-
+import ast
 import base64
 import gzip
 import io
@@ -35,7 +8,7 @@ import os
 import re
 import threading
 import time
-import urllib.error
+import traceback
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote, urljoin, urlsplit
@@ -47,14 +20,10 @@ except Exception:
 
 try:
     from base.spider import Spider as _BaseSpider
-    _HAS_BASE = True
 except Exception:
     try:
         from base.spider import BaseSpider as _BaseSpider
-        _HAS_BASE = True
     except Exception:
-        _HAS_BASE = False
-
         class _BaseSpider:
             pass
 
@@ -62,14 +31,16 @@ except Exception:
 # ============================== 站点常量 ==============================
 HOST = 'https://porndav.com'
 LANG = 'tw'
-HOME = HOST + '/' + LANG
+HOME = f'{HOST}/{LANG}'
 
-UA = ('Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36')
+UA = (
+    'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
+)
 
 PAGE_SIZE = 24
+MAX_CACHE_ITEMS = 512
 
-# 一级分类： (type_id, 显示名, 路径)  —— 顺序与站点导航一致
 CLASSES = [
     ('new', '最新上架', '/tw/video/all'),
     ('rank', '排行榜', '/tw/rank'),
@@ -83,10 +54,8 @@ CLASSES = [
     ('live', '免费馆', '/tw/live/free'),
 ]
 
-# 单页、无翻页的分类
-NO_PAGING = ('live',)   # 免费馆页忽略页码参数，固定单页
+NO_PAGING = ('live',)
 
-# 子分类（标签）：全量 320 条，抓自 https://porndav.com/tw/tag
 TAGS = [
     ("monomer-works", "單體作品"), ("cumshot", "中出內射"), ("big-boobs", "巨乳"), ("wife", "人妻"),
     ("ntr", "NTR"), ("milf", "熟女"), ("slim", "苗條"), ("slut", "痴女"),
@@ -170,54 +139,12 @@ TAGS = [
     ("romantic-comedy", "浪漫喜劇"), ("hypnosis", "催眠"), ("Sunburn", "曬斑"), ("tickling", "搔癢"),
 ]
 
-# 免费馆直播频道（免登录可看，其余频道需登录，故只保留 free）
-LIVE_CHANNELS = [
-    ('free', '免费馆'),
-]
-
-
-# ============================== 铁律11：敏感词古典映射表 ==============================
-# 说明：本表按技能规范保留（供需要时开启），但按本次交付要求**不启用实际替换**，
-#      desensitize() 原样透传，站点原始标题/标签不做任何改写。
-CLASSICAL_MAP = {
-    "成人": "风月", "色情": "风月", "情色": "春宫", "淫": "风月", "黄色": "春宫", "淫秽": "猥亵",
-    "AV": "光影", "av": "光影", "三级": "风月",
-    "激情": "云雨", "做爱": "云雨", "性交": "交欢", "欲": "情思", "高潮": "云端",
-    "偷拍": "窥帘", "偷窥": "窥帘", "乱伦": "禁脔", "强奸": "强占", "轮奸": "群辱",
-    "迷奸": "迷占", "无码": "素纱", "有码": "遮面", "熟女": "徐娘",
-    "萝莉": "豆蔻", "幼女": "玉蕊", "少女": "碧玉", "学生": "书生",
-    "人妻": "罗敷", "少妇": "艳妇", "御姐": "玉人", "护士": "药女",
-    "教师": "先生", "医生": "郎中", "警察": "捕快", "军人": "军爷",
-    "秘书": "掌印", "老板": "东家", "丈夫": "夫君", "妻子": "拙荆",
-    "情人": "相好", "小三": "外遇", "二奶": "外室", "出轨": "翻墙",
-    "偷情": "私会", "通奸": "私通", "嫖娼": "寻花", "卖淫": "卖身",
-    "妓女": "花娘", "性骚扰": "轻薄", "猥亵": "猥亵", "露阴": "曝玉",
-    "咸猪手": "禄山爪", "丝袜": "丝履", "网袜": "网履", "内衣": "亵衣",
-    "内裤": "亵裤", "情趣": "风月", "春药": "催情", "巨乳": "丰盈",
-    "爆乳": "丰盈", "胸": "酥胸", "乳": "玉兔", "美乳": "玉兔",
-    "臀": "玉臀", "屁股": "玉臀", "脚": "莲步", "玉足": "莲步",
-    "腿": "玉腿", "裸体": "玉体", "全裸": "玉体", "半裸": "半褪",
-    "走光": "泄春", "露点": "泄玉", "自慰": "弄玉", "口交": "含朱",
-    "口活": "含朱", "肛交": "后庭", "屁眼": "后庭", "肛门": "后庭",
-    "群交": "合卺", "乳交": "玉兔", "足交": "莲步", "车震": "车行",
-    "野战": "郊合", "精液": "元阳", "精子": "元阳", "阴道": "幽处",
-    "阴户": "幽处", "阴茎": "玉茎", "阳具": "玉茎", "SM": "调教",
-    "制服": "官衣", "OL": "衙内", "空姐": "行云", "继母": "继室",
-    "姐妹": "同根", "同学": "同窗", "邻居": "东邻", "处女": "处子",
-    "初夜": "破瓜", "暴力": "杀伐", "血腥": "殷红", "恐怖": "幽冥",
-    "赌博": "孤注", "毒品": "药石", "枪支": "火器", "刀具": "利刃",
-}
-
-# 铁律13：未成年内容关键词（命中即整条目剔除，最高优先级）
-# 说明：只保留明确指向未成年的词。校园 / 学生 / 制服 / 美少女 / 少女 等属于成人题材标签，
-# 不作为未成年判定依据，不剔除（避免批量误杀正常条目）。
 _MINOR_KEYWORDS = (
     '未成年', '稚子', '幼童', '儿童', '兒童', '幼女', '萝莉', '小學生', '小学生',
     '中學生', '中学生', '國中', '国中',
     'loli', 'lolita', 'teen', 'schoolgirl', 'child', 'underage', 'shota',
 )
 
-# 铁律15：默认反代配置（CF 站）
 _PROXY_CONFIG_PATHS = (
     os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'proxy_config.json'),
     os.path.expanduser('~/.deepseek/skills/zaka-video-site-build/assets/proxy_config.json'),
@@ -225,42 +152,112 @@ _PROXY_CONFIG_PATHS = (
 )
 _DEFAULT_PROXY_FALLBACK = 'https://xsz-shared-proxy.97471201.workers.dev'
 
+# 預編譯正則與共用鎖
+_STATE_LOCK = threading.RLock()
 _pic_proxy_port = None
-_proxy_lock = threading.Lock()
 _pic_cache = {}
+_spider_cache = {}
+_actor_cache = None
+
+_TITLE_TAIL_RE = re.compile(r'\s*[-|]\s*AV\s*大平台.*$', re.S)
+_WS_RE = re.compile(r'\s+')
+_TAG_STRIP_RE = re.compile(r'<[^>]+>')
+_CARD_SPLIT_RE = re.compile(r'<a\b(?=[^>]*?href="[^"]*?(?:/video/detail/\d+|/tw/shorts/\d+)")')
+_CARD_ATTR_RE = re.compile(
+    r'[^>]*?href="(?:https?://[^"]*?)?(?:/video/detail/(\d+)|/tw/shorts/(\d+))"[^>]*?title="([^"]*)"',
+    re.S,
+)
+_IMG_SRC_RE = re.compile(r'<img[^>]*?src="([^"]+)"')
+_DATE_RE = re.compile(r'(\d{4}/\d{2}/\d{2})')
+_PAGE_MAX_RE = re.compile(r'id="page"[^>]*?max="?(\d+)')
+_ACTOR_LINK_RE = re.compile(
+    r'<a\b[^>]*?href="(?:https?://[^"]*?)?/tw/actors/(\d+)"[^>]*?title="([^"]*)"',
+    re.S,
+)
+_EXTINF_DUR_RE = re.compile(r'#EXTINF:\s*([0-9.]+)')
+_URI_ATTR_RE = re.compile(r'URI="([^"]+)"')
+_MAIN_HLS_PATH_RE = re.compile(r'(/\d{8}/[^/]+/\d+kb/hls/)')
+_MAIN_DAY_PATH_RE = re.compile(r'(/\d{8}/[^/]+/)')
+_LAST_SEG_RE = re.compile(r'/[^/]*$')
+_VIDEO_FMT_RE = re.compile(r'\.(m3u8|mp4|flv|ts)(\?|$)', re.I)
+
+_AD_WORDS = (
+    'advertisement', 'advertise', 'advert', 'commercial', 'sponsor', 'sponsorship',
+    'preroll', 'pre-roll', 'pre_roll', 'midroll', 'mid-roll', 'postroll', 'post-roll',
+    'banner', 'banners', 'popup', 'pop-up', 'interstitial', 'overlay', 'splash',
+    'bumper', 'stinger', 'vast', 'vpaid', 'vmap',
+    'doubleclick', 'googleads', 'googlesyndication', 'googletag', 'adsense', 'admob',
+    'adnetwork', 'adserving', 'ad-serving', 'adserver', 'ad-server',
+    'inmobi', 'unityads', 'applovin', 'ironsource', 'vungle', 'chartboost', 'tapjoy',
+    'mintegral', 'pangle', 'bytedance', 'tiktokads', 'kuaishou', 'ks-ad',
+    'tracking', 'tracker', 'beacon', 'pixel', 'analytics', 'statistic',
+    'leaderboard', 'skyscraper', 'rectangle', 'filler',
+    '广告', '片头', '片尾', '贴片', '赞助商', '赞助', '推广', '硬广',
+    '前贴', '中插', '后贴', '角标', '广告位', '广告片', '广告段', '广告视频',
+    '广告素材', '弹窗', '悬浮', '开屏', '插屏', '激励视频', '激励广告',
+    'guanggao', 'ggao', 'ggvideo', 'ggmedia',
+    '/ad/', '/ads/', '/adv/', '/adver/', '/gg/', '/gga/', '/ggb/', '/ggc/', '/ggd/',
+    '_ad.', '.ad/', '_ads.', '_adv.', '_gg.', '/ad_', '/ads_', '/adv_',
+    '/sponsor/', '/banner/', '/promo/', '/commercial/', '/preroll/', '/midroll/',
+    '/postroll/', '/popup/', '/interstitial/', '/overlay/', '/splash/', '/bumper/',
+    '/vast/', '/vpaid/', '/adnetwork/', '/adserving/', '/doubleclick/', '/googleads/',
+    '/googlesyndication/', '/adsense/', '/admob/', '/tracking/', '/tracker/',
+    '/beacon/', '/pixel/', '/analytics/',
+)
+
+
+def _cache_get(cache_dict, key, ttl):
+    now = time.monotonic()
+    with _STATE_LOCK:
+        item = cache_dict.get(key)
+        if not item:
+            return None
+        ts, val = item
+        if now - ts > ttl:
+            cache_dict.pop(key, None)
+            return None
+        return val
+
+
+def _cache_set(cache_dict, key, val):
+    now = time.monotonic()
+    with _STATE_LOCK:
+        if key not in cache_dict and len(cache_dict) >= MAX_CACHE_ITEMS:
+            oldest_key = next(iter(cache_dict))
+            cache_dict.pop(oldest_key, None)
+        cache_dict[key] = (now, val)
+
+
+def _append_query_param(url, key, value):
+    sep = '&' if '?' in url else '?'
+    return f'{url}{sep}{key}={value}'
 
 
 def _load_default_proxy():
     for path in _PROXY_CONFIG_PATHS:
         try:
-            if os.path.exists(path):
+            if path and os.path.exists(path):
                 with open(path, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                 proxy = (data.get('default_proxy') or '').strip()
                 if proxy:
-                    return proxy
+                    return proxy.rstrip('/')
         except Exception:
             continue
     return _DEFAULT_PROXY_FALLBACK
 
 
-# ============================== 脱敏 / 过滤 ==============================
 def desensitize(text):
-    """按交付要求关闭实际替换：原样透传（不做任何敏感词改写）。"""
     if text is None:
         return ''
     return str(text)
 
 
 def _is_minor_content(text):
-    """铁律13：未成年内容识别（命中即剔除，不改写）"""
     if not text:
         return False
     low = str(text).lower()
-    for kw in _MINOR_KEYWORDS:
-        if kw.lower() in low:
-            return True
-    return False
+    return any(kw.lower() in low for kw in _MINOR_KEYWORDS)
 
 
 def _sanitize_classes(classes):
@@ -281,9 +278,9 @@ def _sanitize_list(items):
         name = desensitize(it.get('vod_name') or '')
         if not name or _is_minor_content(name):
             continue
-        it = dict(it)
-        it['vod_name'] = name
-        out.append(it)
+        cloned = dict(it)
+        cloned['vod_name'] = name
+        out.append(cloned)
     return out
 
 
@@ -293,12 +290,12 @@ def _sanitize_vod(vod):
     name = desensitize(vod.get('vod_name') or '')
     if not name or _is_minor_content(name):
         return None
-    vod = dict(vod)
-    vod['vod_name'] = name
+    cloned = dict(vod)
+    cloned['vod_name'] = name
     for k in ('vod_content', 'vod_actor', 'vod_director', 'vod_area'):
-        if k in vod:
-            vod[k] = desensitize(vod.get(k) or '')
-    return vod
+        if k in cloned:
+            cloned[k] = desensitize(cloned.get(k) or '')
+    return cloned
 
 
 def _b64e(text):
@@ -328,7 +325,6 @@ def _mime(data):
     return 'application/octet-stream'
 
 
-# ============================== 图片本地代理 ==============================
 class _PicHandler(BaseHTTPRequestHandler):
     spider = None
 
@@ -336,8 +332,8 @@ class _PicHandler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        q = self.path.split('url=', 1)[-1]
-        data = self.spider._fetch_pic(unquote(q))
+        q = self.path.split('url=', 1)[-1] if 'url=' in self.path else ''
+        data = self.spider._fetch_pic(unquote(q)) if self.spider and q else b''
         if not data:
             self.send_response(404)
             self.end_headers()
@@ -351,15 +347,11 @@ class _PicHandler(BaseHTTPRequestHandler):
 
 
 class Spider(_BaseSpider):
-    """铁律8：双协议兼容继承 base.spider，13 个标准接口齐全"""
-
     def __init__(self):
         self.session = requests.Session() if requests is not None else None
         if self.session is not None:
             self.session.headers.update({'User-Agent': UA})
-        self._cache = {}
-        self._actor_cache = None
-        # 铁律15：反代相关属性初始化
+        self._io_lock = threading.Lock()
         self.rawSite = HOST
         self.siteUrl = HOST
         self.HOST = HOST
@@ -378,12 +370,10 @@ class Spider(_BaseSpider):
                 config = json.loads(extend)
             except Exception:
                 try:
-                    import ast
                     config = ast.literal_eval(extend)
                 except Exception:
                     config = {}
 
-        # 铁律15：原始站点（防盗链 Referer / Origin 用 rawSite）
         raw = config.get('host') or config.get('rawSite') or HOST
         if not str(raw).startswith('http'):
             raw = 'https://' + str(raw)
@@ -398,7 +388,6 @@ class Spider(_BaseSpider):
             self._use_proxy = True
             self.siteUrl = ext_proxy.rstrip('/')
         else:
-            # CF 站：默认走反代，避免机房 IP 被 Cloudflare 拦
             self._use_proxy = True
             self.siteUrl = self._default_proxy
         self.HOST = self.siteUrl
@@ -415,27 +404,25 @@ class Spider(_BaseSpider):
             h['Referer'] = referer
         return h
 
-    def _http(self, url, referer=None, timeout=15, raw=False, headers=None, body=None, method='GET'):
+    def _http(self, url, referer=None, timeout=15, raw=False, headers=None, method='GET'):
         hd = self._headers(referer)
-        payload = body.encode('utf-8') if isinstance(body, str) else body
-        if payload is not None:
-            # 分页参数放请求体：站点对 URL 携带 page= 的请求配置了 WAF 规则，
-            # 放 body 后由 Laravel 的 $request->input('page') 正常读取
-            hd['Content-Type'] = 'application/json'
-            hd['X-Requested-With'] = 'XMLHttpRequest'
         if headers:
             hd.update(headers)
+
         if self.session is not None:
             try:
-                r = self.session.request(method, url, headers=hd, data=payload,
-                                         timeout=timeout, verify=False)
+                with self._io_lock:
+                    resp = self.session.request(
+                        method, url, headers=hd, timeout=timeout, verify=False
+                    )
                 if not raw:
-                    r.encoding = 'utf-8'
-                return r.content if raw else r.text
+                    resp.encoding = resp.apparent_encoding or 'utf-8'
+                return resp.content if raw else resp.text
             except Exception:
-                return b'' if raw else ''
+                pass
+
         try:
-            req = urllib.request.Request(url, data=payload, headers=hd, method=method)
+            req = urllib.request.Request(url, headers=hd, method=method)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = resp.read()
                 if resp.headers.get('Content-Encoding') == 'gzip':
@@ -444,53 +431,58 @@ class Spider(_BaseSpider):
         except Exception:
             return b'' if raw else ''
 
-    def _get(self, url, referer=None, timeout=15):
-        now = time.time()
-        hit = self._cache.get(url)
-        if hit and now - hit[0] < 180:
-            return hit[1]
-        txt = self._http(url, referer=referer or (HOME + '/'), timeout=timeout)
-        if txt:
-            self._cache[url] = (now, txt)
-        return txt
-
     def _is_blocked(self, txt):
-        return (not txt) or ('Just a moment' in txt[:3000]) or ('cf_chl_opt' in txt[:6000])
+        if not txt:
+            return True
+        head = txt[:6000]
+        return ('Just a moment' in head[:3000]) or ('cf_chl_opt' in head)
+
+    def _candidate_hosts(self):
+        hosts = []
+        for h in (self.siteUrl, self.rawSite, self._default_proxy):
+            if h and h not in hosts:
+                hosts.append(h)
+        return hosts
+
+    def _get(self, url, referer=None, timeout=15, ttl=180):
+        cached = _cache_get(_spider_cache, f'get:{url}', ttl)
+        if cached is not None:
+            return cached
+        txt = self._http(url, referer=referer or (HOME + '/'), timeout=timeout)
+        if txt and not self._is_blocked(txt):
+            _cache_set(_spider_cache, f'get:{url}', txt)
+        return txt
 
     def _get_page(self, base, page=1, referer=None, timeout=20):
-        """分页取页：页码只放请求体（不拼进 URL），并做直连→反代双通道降级"""
         p = int(page) if page else 1
         ref = referer or (HOME + '/')
-        key = '%s#p%d' % (base, p)
-        now = time.time()
-        hit = self._cache.get(key)
-        if hit and now - hit[0] < 180:
-            return hit[1]
-        body = json.dumps({'page': p}) if p > 1 else None
-        txt = self._http(self.rawSite + base, referer=ref, timeout=timeout, body=body, method='GET')
-        if self._is_blocked(txt) and self._default_proxy:
-            txt2 = self._http(self._default_proxy + base, referer=ref, timeout=timeout, body=body, method='GET')
-            if not self._is_blocked(txt2):
-                txt = txt2
-        if txt:
-            self._cache[key] = (now, txt)
-        return txt
+        cache_key = f'page:{self.siteUrl}:{base}#p{p}'
+        cached = _cache_get(_spider_cache, cache_key, 180)
+        if cached is not None:
+            return cached
+
+        for host in self._candidate_hosts():
+            target_url = _append_query_param(host + base, 'page', p) if p > 1 else (host + base)
+            txt = self._http(target_url, referer=ref, timeout=timeout, method='GET')
+            if txt and not self._is_blocked(txt):
+                _cache_set(_spider_cache, cache_key, txt)
+                return txt
+        return ''
 
     def _fetch_pic(self, url):
         if not url:
             return b''
-        now = time.time()
-        hit = _pic_cache.get(url)
-        if hit and now - hit[0] < 600:
-            return hit[1]
+        cached = _cache_get(_pic_cache, url, 600)
+        if cached is not None:
+            return cached
         data = self._http(url, referer=self.rawSite + '/', timeout=12, raw=True)
         if data:
-            _pic_cache[url] = (now, data)
+            _cache_set(_pic_cache, url, data)
         return data or b''
 
     def _start_pic_proxy(self):
         global _pic_proxy_port
-        with _proxy_lock:
+        with _STATE_LOCK:
             if _pic_proxy_port:
                 return _pic_proxy_port
             _PicHandler.spider = self
@@ -503,29 +495,25 @@ class Spider(_BaseSpider):
         if not url:
             return ''
         try:
-            return 'http://127.0.0.1:{}/pic?url={}'.format(self._start_pic_proxy(), quote(url, safe=''))
+            port = self._start_pic_proxy()
+            return f'http://127.0.0.1:{port}/pic?url={quote(url, safe="")}'
         except Exception:
             return url
 
     # ==================== 站内页解析 ====================
-    _TITLE_TAIL = re.compile(r'\s*[-|]\s*AV\s*大平台.*$', re.S)
-
     def _clean_title(self, title):
-        t = re.sub(r'\s+', ' ', (title or '')).strip()
-        t = self._TITLE_TAIL.sub('', t)
+        t = _WS_RE.sub(' ', (title or '')).strip()
+        t = _TITLE_TAIL_RE.sub('', t)
         return t.strip(' -|')
 
     def _cards(self, html):
-        """列表页卡片解析：影片卡片 /tw/video/detail/{id}，短影片卡片 /tw/shorts/{id}"""
         out = []
         if not html:
             return out
-        parts = re.split(r'<a\b(?=[^>]*?href="[^"]*?(?:/video/detail/\d+|/tw/shorts/\d+)")', html)
+        parts = _CARD_SPLIT_RE.split(html)
         seen = set()
         for seg in parts[1:]:
-            m = re.match(
-                r'[^>]*?href="(?:https?://[^"]*?)?(?:/video/detail/(\d+)|/tw/shorts/(\d+))"[^>]*?title="([^"]*)"',
-                seg, re.S)
+            m = _CARD_ATTR_RE.match(seg)
             if not m:
                 continue
             vnum, snum, raw_title = m.group(1), m.group(2), m.group(3)
@@ -536,11 +524,11 @@ class Spider(_BaseSpider):
             if not title:
                 continue
             seen.add(vid)
-            pm = re.search(r'<img[^>]*?src="([^"]+)"', seg)
+            pm = _IMG_SRC_RE.search(seg)
             pic = pm.group(1) if pm else ''
             if pic.startswith('//'):
                 pic = 'https:' + pic
-            dm = re.search(r'(\d{4}/\d{2}/\d{2})', seg)
+            dm = _DATE_RE.search(seg)
             remark = dm.group(1) if dm else ''
             out.append({
                 'vod_id': vid,
@@ -551,37 +539,44 @@ class Spider(_BaseSpider):
         return out
 
     def _pagecount(self, html, per_page=PAGE_SIZE, got=0):
-        """分页页数：从页码输入框 max 属性取实测值；无该控件按单页处理"""
         if not html:
             return 0
-        m = re.search(r'id="page"[^>]*?max="?(\d+)', html)
+        m = _PAGE_MAX_RE.search(html)
         if m:
             try:
                 return int(m.group(1))
             except Exception:
                 return 0
-        return 0   # 无分页控件 → 页数未知，交由上层按单页/未知处理
+        return 0
 
     def _dt_dd(self, html, label):
-        m = re.search(r'<dt[^>]*>\s*' + re.escape(label) + r'\s*</dt>\s*<dd[^>]*>(.*?)</dd>', html or '', re.S)
+        if not html:
+            return ''
+        pat = re.compile(
+            r'<dt[^>]*>\s*' + re.escape(label) + r'\s*</dt>\s*<dd[^>]*>(.*?)</dd>',
+            re.S,
+        )
+        m = pat.search(html)
         return m.group(1) if m else ''
 
     def _links_of(self, block, pattern):
         out = []
         for m in re.finditer(pattern, block or '', re.S):
-            name = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', m.group(2))).strip()
+            name = _WS_RE.sub(' ', _TAG_STRIP_RE.sub('', m.group(2))).strip()
             if name and name not in out:
                 out.append(name)
         return out
 
     def _hot_actors(self, limit=40):
-        """从 /tw/actors 抓热门演员（用于子分类筛选器），进程内缓存"""
-        if self._actor_cache is not None:
-            return self._actor_cache
+        global _actor_cache
+        with _STATE_LOCK:
+            if _actor_cache is not None:
+                return _actor_cache
+
         html = self._get_page('/tw/actors', 1)
         out = []
         seen = set()
-        for m in re.finditer(r'<a\b[^>]*?href="(?:https?://[^"]*?)?/tw/actors/(\d+)"[^>]*?title="([^"]*)"', html or '', re.S):
+        for m in _ACTOR_LINK_RE.finditer(html or ''):
             aid, name = m.group(1), self._clean_title(m.group(2))
             if not aid or aid in seen or not name or _is_minor_content(name):
                 continue
@@ -589,33 +584,24 @@ class Spider(_BaseSpider):
             out.append((aid, name))
             if len(out) >= limit:
                 break
-        self._actor_cache = out
+
+        with _STATE_LOCK:
+            _actor_cache = out
         return out
 
     def _filters(self):
-        """子分类：320 个标签 + 热门演员（运行时动态）"""
         tag_values = [{'n': '全部', 'v': ''}]
         for slug, name in TAGS:
-            if _is_minor_content(name):
-                continue
-            tag_values.append({'n': name, 'v': slug})
+            if not _is_minor_content(name):
+                tag_values.append({'n': name, 'v': slug})
         base = [{'key': 'tag', 'name': '标签', 'value': tag_values}]
         actors = self._hot_actors()
         if actors:
-            av = [{'n': '全部', 'v': ''}]
-            for aid, aname in actors:
-                av.append({'n': aname, 'v': aid})
+            av = [{'n': '全部', 'v': ''}] + [{'n': aname, 'v': aid} for aid, aname in actors]
             base.append({'key': 'actor', 'name': '演员', 'value': av})
         return base
 
-    def _build_url(self, base, page):
-        url = self.siteUrl + base
-        if page and int(page) > 1:
-            url += ('&' if '?' in url else '?') + 'page=%d' % int(page)
-        return url
-
     def _resolve_base(self, tid, ext):
-        """决定分类请求路径：演员 > 标签 > 一级分类"""
         actor = str(ext.get('actor') or '').strip() if isinstance(ext, dict) else ''
         tag = str(ext.get('tag') or '').strip() if isinstance(ext, dict) else ''
         if actor:
@@ -629,8 +615,7 @@ class Spider(_BaseSpider):
 
     # ==================== 13 接口 ====================
     def homeContent(self, filter):
-        classes = [{'type_id': cid, 'type_name': name} for cid, name, _p in CLASSES]
-        classes = _sanitize_classes(classes)
+        classes = _sanitize_classes([{'type_id': cid, 'type_name': name} for cid, name, _p in CLASSES])
         filters = {}
         try:
             f = self._filters()
@@ -662,7 +647,6 @@ class Spider(_BaseSpider):
         }
 
     def detailContent(self, ids):
-        # 铁律8：ids 是 list/tuple 必须遍历
         id_list = list(ids) if isinstance(ids, (list, tuple)) else [ids]
         result_list = []
         for source_id in id_list:
@@ -671,26 +655,23 @@ class Spider(_BaseSpider):
                 vid = _b64d(vid)
             if not re.match(r'^s?\d+$', vid or ''):
                 continue
-            if vid.startswith('s'):
-                vod = self._short_detail(vid[1:])
-            else:
-                vod = self._detail(vid)
+            vod = self._short_detail(vid[1:]) if vid.startswith('s') else self._detail(vid)
             cleaned = _sanitize_vod(vod) if vod else None
             if cleaned is not None:
                 result_list.append(cleaned)
         return {'list': result_list}
 
     def _short_detail(self, vid):
-        """短影片详情：页面内 <source src> 直接给完整 MP4（免登录）"""
         html = self._get_page('/tw/shorts/' + str(vid), 1)
         if not html:
             return None
+
         hm = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.S)
         title = ''
         if hm:
-            title = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', hm.group(1))).strip()
+            title = _WS_RE.sub(' ', _TAG_STRIP_RE.sub('', hm.group(1))).strip()
             title = re.sub(r'^[^|]*\|\s*短影片\s*\|\s*', '', title)
-        title = self._clean_title(title) or ('短影片 ' + str(vid))
+        title = self._clean_title(title) or f'短影片 {vid}'
 
         pm = re.search(r'<source[^>]*?src="([^"]+)"', html)
         play_url = pm.group(1) if pm else ''
@@ -699,17 +680,15 @@ class Spider(_BaseSpider):
             if lm:
                 play_url = lm.group(1).replace('\\/', '/')
 
-        pic = ''
         im = re.search(r'<video[^>]*?poster="([^"]+)"', html)
-        if im:
-            pic = im.group(1)
+        pic = im.group(1) if im else ''
 
-        dm = re.search(r'(\d{4}/\d{2}/\d{2})', html)
+        dm = _DATE_RE.search(html)
         date = dm.group(1) if dm else ''
 
         kids = []
         for m in re.finditer(r'<a\b[^>]*?href="[^"]*?/tw/video/[a-zA-Z0-9\-_]+"[^>]*?>([^<]{1,20})</a>', html, re.S):
-            n = self._clean_title(re.sub(r'<[^>]+>', '', m.group(1)))
+            n = self._clean_title(_TAG_STRIP_RE.sub('', m.group(1)))
             if n and n not in kids and len(kids) < 12:
                 kids.append(n)
 
@@ -733,10 +712,11 @@ class Spider(_BaseSpider):
         title = self._clean_title(tm.group(1)) if tm else ''
         if not title:
             hm = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.S)
-            title = self._clean_title(re.sub(r'<[^>]+>', '', hm.group(1))) if hm else ('影片 ' + str(vid))
-        title = re.sub(r'^.*?\|', '', title).strip() if '|' in title and len(title) > 90 else title
+            title = self._clean_title(_TAG_STRIP_RE.sub('', hm.group(1))) if hm else f'影片 {vid}'
+        if '|' in title and len(title) > 90:
+            title = re.sub(r'^.*?\|', '', title).strip()
         if not title:
-            title = '影片 ' + str(vid)
+            title = f'影片 {vid}'
 
         pm = re.search(r'<meta[^>]*property="og:image"[^>]*content="([^"]*)"', html)
         pic = pm.group(1) if pm else ''
@@ -749,24 +729,29 @@ class Spider(_BaseSpider):
             ym = re.search(r'<dt[^>]*>\s*上架日\s*</dt>\s*<dd[^>]*>\s*([0-9/.\-]+)', html)
         date = ym.group(1) if ym else ''
 
-        actors = self._links_of(self._dt_dd(html, '演員'), r'<a\b[^>]*?href="([^"]*?/tw/actors/\d+)"[^>]*?>(.*?)</a>')
+        actors = self._links_of(
+            self._dt_dd(html, '演員'),
+            r'<a\b[^>]*?href="([^"]*?/tw/actors/\d+)"[^>]*?>(.*?)</a>',
+        )
         tag_names = []
-        for m in re.finditer(r'<a\b[^>]*?href="(?:https?://[^"]*?)?/tw/video/[a-zA-Z0-9\-_]+"[^>]*?>([^<]{1,40})</a>', self._dt_dd(html, '標籤'), re.S):
-            n = self._clean_title(re.sub(r'<[^>]+>', '', m.group(1)))
+        for m in re.finditer(
+            r'<a\b[^>]*?href="(?:https?://[^"]*?)?/tw/video/[a-zA-Z0-9\-_]+"[^>]*?>([^<]{1,40})</a>',
+            self._dt_dd(html, '標籤'),
+            re.S,
+        ):
+            n = self._clean_title(_TAG_STRIP_RE.sub('', m.group(1)))
             if n and n not in tag_names:
                 tag_names.append(n)
 
-        maker = re.sub(r'<[^>]+>', '', self._dt_dd(html, '製作商'))
-        maker = re.sub(r'\s+', ' ', maker).strip()
+        maker = _WS_RE.sub(' ', _TAG_STRIP_RE.sub('', self._dt_dd(html, '製作商'))).strip()
 
         lm = re.search(r"loadFilm\('([^']+)'\)", html)
         if lm:
             play_url = lm.group(1).replace('\\/', '/')
-            # 详情页注入的取流地址可能是相对/绝对，统一用原始站点域名补全
             if play_url.startswith('/'):
                 play_url = self.rawSite + play_url
         else:
-            play_url = '{}/trailer/{}'.format(self.rawSite, vid)
+            play_url = f'{self.rawSite}/trailer/{vid}'
 
         content_parts = []
         if tag_names:
@@ -778,7 +763,7 @@ class Spider(_BaseSpider):
         if date:
             content_parts.append('上架：' + date)
 
-        vod = {
+        return {
             'vod_id': str(vid),
             'vod_name': title,
             'vod_pic': pic,
@@ -790,7 +775,6 @@ class Spider(_BaseSpider):
             'vod_play_from': 'AV大平台',
             'vod_play_url': '正片$' + play_url,
         }
-        return vod
 
     def searchContent(self, key, quick=False, pg=1):
         p = int(pg) if pg else 1
@@ -810,12 +794,10 @@ class Spider(_BaseSpider):
         if not raw.startswith('http'):
             raw = _b64d(raw)
         raw = unquote(raw)
-        # 铁律·广告拦截：m3u8 走本地代理清洗；非 m3u8 直连
         if '.m3u8' in raw or '/trailer/' in raw:
             url = self._proxy_m3u8_url(raw, self.rawSite + '/')
         else:
             url = raw
-        # 铁律15：防盗链双 Header，Referer/Origin 用原始站点 rawSite
         return {
             'parse': 0,
             'url': url,
@@ -827,19 +809,18 @@ class Spider(_BaseSpider):
         }
 
     def liveContent(self, url=''):
-        """免费馆直播（/tw/live/free 页面内联 loadLiveFilm 的 FLV 直链）"""
         try:
             html = self._get_page('/tw/live/free', 1)
             m = re.search(r"loadLiveFilm\('([^']+)'", html or '')
             if not m:
                 return ''
             play = m.group(1).replace('\\/', '/')
-            return '#EXTM3U\n#EXTINF:-1 tvg-name="免费馆" group-title="AV大平台",免费馆\n%s\n' % play
+            return f'#EXTM3U\n#EXTINF:-1 tvg-name="免费馆" group-title="AV大平台",免费馆\n{play}\n'
         except Exception:
             return ''
 
     def isVideoFormat(self, url):
-        return bool(re.search(r'\.(m3u8|mp4|flv|ts)(\?|$)', url or '', re.I))
+        return bool(_VIDEO_FMT_RE.search(url or ''))
 
     def manualVideoCheck(self):
         return False
@@ -853,100 +834,55 @@ class Spider(_BaseSpider):
     def destroy(self):
         try:
             if self.session is not None:
-                self.session.close()
+                with self._io_lock:
+                    self.session.close()
         except Exception:
             pass
         return ''
 
-    # ==================== m3u8 广告清洗 + 本地代理（铁律·广告拦截） ====================
-    def _sanitize_m3u8_url(self, url):
-        """清洗m3u8 URL中的广告参数（cover/poster/thumb/pic等）"""
-        if not url:
-            return url
-        url = unquote(url)
-        url = re.sub(r'&[Cc]over=.*', '', url)
-        url = re.sub(r'&[Pp]oster=.*', '', url)
-        url = re.sub(r'&[Tt]humb=.*', '', url)
-        url = re.sub(r'&[Pp]ic=.*', '', url)
-        url = url.rstrip('&?')
-        return url
-
+    # ==================== m3u8 广告清洗 + 本地代理 ====================
     def _proxy_m3u8_url(self, url, referer=''):
-        """生成m3u8代理地址：优先用壳的getProxyUrl()，否则返回原地址"""
         try:
             if hasattr(self, 'getProxyUrl'):
-                return self.getProxyUrl() + '&type=m3u8&url=' + quote(url, safe='') + '&referer=' + quote(referer or self.rawSite, safe='')
+                return (
+                    f'{self.getProxyUrl()}&type=m3u8'
+                    f'&url={quote(url, safe="")}'
+                    f'&referer={quote(referer or self.rawSite, safe="")}'
+                )
         except Exception:
             pass
         return url
 
     def _get_m3u8_content(self, url, referer):
-        """带防盗链header下载m3u8文件"""
-        try:
-            headers = {
-                'User-Agent': UA,
-                'Accept': '*/*',
-                'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-                'Referer': referer,
-                'Origin': self.rawSite,
-                'Connection': 'keep-alive',
-            }
-            resp = self.session.get(url, headers=headers, timeout=10, allow_redirects=True, verify=False)
-            if resp.status_code == 200:
-                return resp.text
-            return None
-        except Exception:
-            return None
+        headers = {
+            'Accept': '*/*',
+            'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8',
+            'Origin': self.rawSite,
+        }
+        txt = self._http(url, referer=referer, timeout=10, raw=False, headers=headers, method='GET')
+        return txt or None
 
     def _is_ad_segment(self, uri, dur=0, prev_tags=None):
-        """广告片段识别：关键词匹配 + 短时长判定"""
         u = (uri or '').strip().lower()
         if not u:
             return False
-        ad_words = [
-            # 英文明确广告词
-            'advertisement', 'advertise', 'advert', 'commercial', 'sponsor', 'sponsorship',
-            'preroll', 'pre-roll', 'pre_roll', 'midroll', 'mid-roll', 'postroll', 'post-roll',
-            'banner', 'banners', 'popup', 'pop-up', 'interstitial', 'overlay', 'splash',
-            'bumper', 'stinger', 'vast', 'vpaid', 'vmap',
-            'doubleclick', 'googleads', 'googlesyndication', 'googletag', 'adsense', 'admob',
-            'adx', 'adnetwork', 'adserving', 'ad-serving', 'adserver', 'ad-server',
-            'inmobi', 'unityads', 'applovin', 'ironsource', 'vungle', 'chartboost', 'tapjoy',
-            'mintegral', 'pangle', 'bytedance', 'tiktokads', 'kuaishou', 'ks-ad',
-            'tracking', 'tracker', 'beacon', 'pixel', 'analytics', 'statistic',
-            'leaderboard', 'skyscraper', 'rectangle', 'filler',
-            # 中文广告词
-            '广告', '片头', '片尾', '贴片', '赞助商', '赞助', '推广', '硬广',
-            '前贴', '中插', '后贴', '角标', '广告位', '广告片', '广告段', '广告视频',
-            '广告素材', '弹窗', '悬浮', '开屏', '插屏', '激励视频', '激励广告',
-            # 拼音/缩写
-            'guanggao', 'ggao', 'ggvideo', 'ggmedia',
-            # 路径特征（精确匹配）
-            '/ad/', '/ads/', '/adv/', '/adver/', '/gg/', '/gga/', '/ggb/', '/ggc/', '/ggd/',
-            '_ad.', '.ad/', '_ads.', '_adv.', '_gg.', 'gg_', '_gg', '/gg', 'gg.',
-            '/ad_', '/ads_', '/adv_', '/sponsor/', '/banner/', '/promo/', '/commercial/',
-            '/preroll/', '/midroll/', '/postroll/', '/popup/', '/interstitial/', '/overlay/',
-            '/splash/', '/bumper/', '/vast/', '/vpaid/', '/adnetwork/', '/adserving/',
-            '/doubleclick/', '/googleads/', '/googlesyndication/', '/adsense/', '/admob/',
-            '/tracking/', '/tracker/', '/beacon/', '/pixel/', '/analytics/',
-        ]
-        if any(w in u for w in ad_words):
+        if any(w in u for w in _AD_WORDS):
             return True
         try:
-            if 0 < float(dur) <= 1.2:
+            d = float(dur)
+            # 僅針對極短片且帶明顯廣告或片頭/片尾標記時判定，避免誤殺正常短切片
+            if 0 < d <= 0.6 and any(k in u for k in ('ad', 'promo', 'bumper', 'pre', 'post')):
                 return True
         except Exception:
             pass
         return False
 
     def _parse_m3u8_segments(self, text):
-        """m3u8解析器：拆出header/segments/tail"""
-        from urllib.parse import urlsplit
         lines = [x.strip() for x in (text or '').replace('\r', '').split('\n') if x.strip()]
         header, segments, tail = [], [], []
         pending_tags = []
         media_sequence = 0
-        target_duration = 0
+        target_duration = 0.0
         started = False
         i = 0
         while i < len(lines):
@@ -956,23 +892,17 @@ class Spider(_BaseSpider):
                     media_sequence = int(line.split(':', 1)[1])
                 except Exception:
                     pass
-                if not started:
-                    header.append(line)
-                else:
-                    pending_tags.append(line)
+                (pending_tags if started else header).append(line)
             elif line.startswith('#EXT-X-TARGETDURATION'):
                 try:
                     target_duration = float(line.split(':', 1)[1])
                 except Exception:
                     pass
-                if not started:
-                    header.append(line)
-                else:
-                    pending_tags.append(line)
+                (pending_tags if started else header).append(line)
             elif line.startswith('#EXTINF'):
                 started = True
                 dur = target_duration or 3.0
-                m = re.search(r'#EXTINF:\s*([\d.]+)', line)
+                m = _EXTINF_DUR_RE.search(line)
                 if m:
                     try:
                         dur = float(m.group(1))
@@ -997,10 +927,7 @@ class Spider(_BaseSpider):
             elif line.startswith('#EXT-X-ENDLIST'):
                 tail.append(line)
             elif line.startswith('#'):
-                if started:
-                    pending_tags.append(line)
-                else:
-                    header.append(line)
+                (pending_tags if started else header).append(line)
             else:
                 started = True
                 dur = target_duration or 3.0
@@ -1010,36 +937,27 @@ class Spider(_BaseSpider):
         return header, segments, tail, media_sequence, target_duration
 
     def _segment_host_key(self, uri, base_url):
-        """提取片段的主机+路径前缀，用于统计主CDN"""
-        from urllib.parse import urlsplit
         try:
             full = urljoin(base_url, uri)
             p = urlsplit(full)
-            path = re.sub(r'/[^/]*$', '/', p.path or '/')
+            path = _LAST_SEG_RE.sub('/', p.path or '/')
             return (p.netloc.lower(), path.lower())
         except Exception:
             return ('', '')
 
     def _main_path_marker(self, m3u8_url):
-        """从m3u8 URL提取主路径标记"""
-        from urllib.parse import urlsplit
         try:
             p = urlsplit(m3u8_url).path
-            m = re.search(r'(/\d{8}/[^/]+/\d+kb/hls/)', p)
-            if m:
-                return m.group(1).lower()
-            m = re.search(r'(/\d{8}/[^/]+/)', p)
-            if m:
-                return m.group(1).lower()
+            for pat in (_MAIN_HLS_PATH_RE, _MAIN_DAY_PATH_RE):
+                m = pat.search(p)
+                if m:
+                    return m.group(1).lower()
         except Exception:
             pass
         return ''
 
     def _clean_m3u8(self, m3u8_text, m3u8_url='', referer='', skip_seconds=25):
-        """核心m3u8广告清洗：五重广告识别 + 主CDN统计 + 前置贴片切除 + 多码率递归代理"""
-        from urllib.parse import urlsplit
         text = (m3u8_text or '').replace('\r', '')
-        # 多码率m3u8：递归代理子m3u8
         if '#EXT-X-STREAM-INF' in text:
             out = []
             last_stream = False
@@ -1064,31 +982,35 @@ class Spider(_BaseSpider):
             return text
 
         marker = self._main_path_marker(m3u8_url)
-
-        # 统计各主机路径的总时长，找出主CDN
+        host_cache = {}
         stat = {}
         for seg in segments:
-            key = self._segment_host_key(seg['uri'], m3u8_url)
-            stat[key] = stat.get(key, 0.0) + float(seg.get('dur') or 0)
-        main_key = max(stat.items(), key=lambda x: x[1])[0] if stat else ('', '')
-        total_dur = sum(stat.values()) or 0
-        main_dur = stat.get(main_key, 0)
+            uri = seg.get('uri', '')
+            if uri not in host_cache:
+                abs_u = urljoin(m3u8_url, uri)
+                p = urlsplit(abs_u)
+                host_key = (p.netloc.lower(), _LAST_SEG_RE.sub('/', p.path or '/').lower())
+                host_cache[uri] = (abs_u, p.path.lower(), host_key)
+            _, _, key = host_cache[uri]
+            stat[key] = stat.get(key, 0.0) + float(seg.get('dur') or 0.0)
 
-        # 五重广告识别
+        main_key = max(stat.items(), key=lambda x: x[1])[0] if stat else ('', '')
+        total_dur = sum(stat.values()) or 0.0
+        main_dur = stat.get(main_key, 0.0)
+
         cleaned = []
         removed = 0
         for idx, seg in enumerate(segments):
-            key = self._segment_host_key(seg['uri'], m3u8_url)
+            _, path_low, key = host_cache[seg.get('uri', '')]
             is_front = idx < 12
-            abs_uri = urljoin(m3u8_url, seg.get('uri', ''))
-            is_ad = self._is_ad_segment(seg['uri'], seg.get('dur'), seg.get('tags'))
-            if marker and marker not in urlsplit(abs_uri).path.lower():
+            is_ad = self._is_ad_segment(seg.get('uri', ''), seg.get('dur'), seg.get('tags'))
+            if marker and marker not in path_low:
                 is_ad = True
             tags_text = '\n'.join(seg.get('tags') or []).upper()
-            if is_front and 'METHOD=NONE' in tags_text and marker and marker not in urlsplit(abs_uri).path.lower():
+            if is_front and 'METHOD=NONE' in tags_text and marker and marker not in path_low:
                 is_ad = True
             if (not is_ad) and is_front and total_dur > 0 and main_dur >= total_dur * 0.6:
-                if key != main_key and stat.get(key, 0) <= 90:
+                if key != main_key and stat.get(key, 0.0) <= 90.0:
                     is_ad = True
             if is_ad:
                 removed += 1
@@ -1096,20 +1018,19 @@ class Spider(_BaseSpider):
             seg['_idx'] = idx
             cleaned.append(seg)
 
-        # 兜底策略：前置贴片切除
         if removed == 0 and len(segments) > 4:
             acc = 0.0
             cut = 0
             for idx, seg in enumerate(segments[:12]):
-                key = self._segment_host_key(seg['uri'], m3u8_url)
-                if key == main_key and acc >= 3:
+                _, _, key = host_cache[seg.get('uri', '')]
+                if key == main_key and acc >= 3.0:
                     break
-                acc += float(seg.get('dur') or target_duration or 3)
+                acc += float(seg.get('dur') or target_duration or 3.0)
                 cut = idx + 1
                 if acc >= skip_seconds:
                     break
-            if cut > 0 and cut < len(segments):
-                first_key = self._segment_host_key(segments[0]['uri'], m3u8_url)
+            if 0 < cut < len(segments):
+                first_key = host_cache[segments[0].get('uri', '')][2]
                 if first_key != main_key:
                     cleaned = segments[cut:]
                     removed = cut
@@ -1118,7 +1039,6 @@ class Spider(_BaseSpider):
             cleaned = segments
             removed = 0
 
-        # 重新生成干净的m3u8
         new_lines = []
         has_m3u = False
         for line in header:
@@ -1131,32 +1051,34 @@ class Spider(_BaseSpider):
             new_lines.append(line)
         if not has_m3u:
             new_lines.insert(0, '#EXTM3U')
+
         first_idx = cleaned[0].get('_idx', removed) if cleaned else removed
-        new_lines.append('#EXT-X-MEDIA-SEQUENCE:%d' % (media_sequence + first_idx))
+        new_lines.append(f'#EXT-X-MEDIA-SEQUENCE:{media_sequence + first_idx}')
 
         for seg in cleaned:
             for tag in seg.get('tags') or []:
                 if tag.startswith('#EXT-X-KEY') or tag.startswith('#EXT-X-MAP'):
-                    def _fix_uri(m):
-                        return 'URI="' + urljoin(m3u8_url, m.group(1)) + '"'
-                    tag = re.sub(r'URI="([^"]+)"', _fix_uri, tag)
+                    tag = _URI_ATTR_RE.sub(
+                        lambda m: f'URI="{urljoin(m3u8_url, m.group(1))}"',
+                        tag,
+                    )
                 new_lines.append(tag)
-            new_lines.append(urljoin(m3u8_url, seg.get('uri', '')))
+            new_lines.append(host_cache.get(seg.get('uri', ''), (urljoin(m3u8_url, seg.get('uri', '')),))[0])
+
         if tail:
             for line in tail:
                 if line.startswith('#EXT-X-ENDLIST'):
                     new_lines.append(line)
         elif '#EXT-X-ENDLIST' in text:
             new_lines.append('#EXT-X-ENDLIST')
+
         return '\n'.join(new_lines) + '\n'
 
     def localProxy(self, param):
-        """本地代理：m3u8广告清洗 + 图片分片代理（原有功能保留）"""
         if not isinstance(param, dict):
             param = {}
         do = param.get('type') or param.get('action') or param.get('do')
         url = param.get('url', '') or param.get('path', '')
-        # m3u8广告清洗分支
         if do == 'm3u8' or (isinstance(url, str) and url.endswith('.m3u8')):
             try:
                 referer = param.get('referer', '') or self.rawSite
@@ -1168,19 +1090,17 @@ class Spider(_BaseSpider):
                 referer = unquote(referer)
                 text = self._get_m3u8_content(url, referer)
                 if not text:
-                    return [502, "text/plain", "m3u8 download failed"]
-                # 优先使用独立m3u8_cleaner模块（最新六重+CUE广告检测），失败回退内嵌版
+                    return [502, 'text/plain', 'm3u8 download failed']
                 try:
                     from m3u8_cleaner import M3U8Cleaner
-                    _cleaner = M3U8Cleaner(raw_site=referer or self.rawSite)
-                    cleaned = _cleaner.clean(text, url, referer)
+                    cleaner = M3U8Cleaner(raw_site=referer or self.rawSite)
+                    cleaned = cleaner.clean(text, url, referer)
                 except Exception:
                     cleaned = self._clean_m3u8(text, url, referer)
-                return [200, "application/vnd.apple.mpegurl", cleaned]
+                return [200, 'application/vnd.apple.mpegurl', cleaned]
             except Exception as e:
-                import traceback
-                return [500, "text/plain", "proxy error: %s\n%s" % (e, traceback.format_exc())]
-        # 图片本地代理（列表封面走 127.0.0.1 转发，规避图片域 Referer 校验）
+                return [500, 'text/plain', f'proxy error: {e}\n{traceback.format_exc()}']
+
         data = self._fetch_pic(url)
         if data:
             return [200, _mime(data), data]
