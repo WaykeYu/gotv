@@ -2,9 +2,12 @@
 import re
 import base64
 import json
-from urllib.parse import urljoin, quote
+from urllib.parse import urljoin
 import requests
+import urllib3
 from base.spider import Spider
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 class Spider(Spider):
@@ -13,7 +16,7 @@ class Spider(Spider):
         self.base_url = "https://it3.it36zx.com:25118"
         self.api_base = "https://apissss.xn--d9u11dw2l41at78afwi.xn--fiqs8s"
         self.channel = "vvqddh"
-        # 從 DevTools 取得的 Authorization Token（注意有過期時間 exp）
+        self.cdn_id = "22"
         self.token = (
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
             "eyJ1c2VySWQiOjU1NzUwMzE5LCJzaXRlSWQiOjgsInVzZXJuYW1lIjoiYzhjY2YzNWMzNzliNDE0OTg4YWZjYjE1ZTEzN2NhZTAiLCJuaWNrbmFtZSI6Iua4uOWuojczMzkxMzcwIiwidG9rZW5UeXBlIjoiYWNjZXNzIiwiZXhwIjoxNzk3NDY5NjU3fQ."
@@ -25,15 +28,29 @@ class Spider(Spider):
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/159.0.0.0 Safari/537.36"
             ),
-            "Accept": "application/json",
+            "sec-ch-ua": '"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+            "sec-ch-ua-mobile": "?0",
+            "sec-ch-ua-platform": '"Windows"',
+            "Accept": "application/json, text/plain, */*",
             "Content-Type": "application/json",
             "Origin": self.base_url,
             "Referer": self.base_url + "/",
             "Authorization": f"Bearer {self.token}",
         }
-        # 分類對應：目前已確認 347 為你剛抓到的分類，其餘可依切換時的 typeId 補齊
         self.classes = [
-            {"type_name": "已確認分類(347)", "type_id": "347"},
+            {"type_name": "分類(347)", "type_id": "cate:347"},
+            {"type_name": "分類(342)", "type_id": "cate:342"},
+            {"type_name": "分類(358)", "type_id": "cate:358"},
+            {"type_name": "分類(341)", "type_id": "cate:341"},
+            {"type_name": "分類(267)", "type_id": "cate:267"},
+            {"type_name": "分類(264)", "type_id": "cate:264"},
+            {"type_name": "分類(343)", "type_id": "cate:343"},
+            {"type_name": "分類(263)", "type_id": "cate:263"},
+            {"type_name": "標籤(146)", "type_id": "label:146"},
+            {"type_name": "標籤(121)", "type_id": "label:121"},
+            {"type_name": "標籤(133)", "type_id": "label:133"},
+            {"type_name": "標籤(144)", "type_id": "label:144"},
+            {"type_name": "標籤(143)", "type_id": "label:143"},
         ]
 
     def getName(self):
@@ -50,22 +67,33 @@ class Spider(Spider):
         if not b64_data or not key_str:
             return None
         try:
-            # 補齊 Base64 padding 並處理 URL-safe 字元 (- / _)
             padded = b64_data + "=" * ((4 - len(b64_data) % 4) % 4)
             raw = base64.urlsafe_b64decode(padded)
             key = key_str.encode("utf-8")
             dec = bytes(b ^ key[i % len(key)] for i, b in enumerate(raw))
             text = dec.decode("utf-8", errors="ignore")
-            return json.loads(text)
+            try:
+                return json.loads(text)
+            except Exception:
+                return text
         except Exception as e:
             print(f"_decrypt_data error: {e}")
             return None
 
     def _api_get(self, path, params=None):
         url = urljoin(self.api_base + "/", path.lstrip("/"))
-        resp = requests.get(url, headers=self.headers, params=params, timeout=15, verify=False)
+        resp = requests.get(
+            url, headers=self.headers, params=params, timeout=15, verify=False
+        )
         resp.encoding = "utf-8"
-        j = resp.json()
+        raw_text = resp.text.strip()
+        if raw_text.startswith("#EXTM3U"):
+            return {"m3u8_content": raw_text, "m3u8_url": url}
+        try:
+            j = resp.json()
+        except Exception:
+            return {"raw": raw_text, "url": url}
+
         if isinstance(j, dict) and isinstance(j.get("data"), str) and j.get("key"):
             dec = self._decrypt_data(j["data"], j["key"])
             if dec is not None:
@@ -73,7 +101,6 @@ class Spider(Spider):
         return j
 
     def _extract_video_list(self, payload):
-        """從解密後的 JSON 物件中自動尋找影片陣列"""
         if isinstance(payload, list):
             return payload
         if not isinstance(payload, dict):
@@ -91,21 +118,33 @@ class Spider(Spider):
     def _to_vod(self, item):
         if not isinstance(item, dict):
             return None
-        vod_id = str(
+        # 若列表自帶播放 token 或連結，以 || 串接方便 detailContent 直接取用
+        play_key = (
+            item.get("playKey")
+            or item.get("m3u8Key")
+            or item.get("hlsKey")
+            or item.get("playToken")
+            or item.get("playUrl")
+            or item.get("videoUrl")
+            or item.get("m3u8")
+            or ""
+        )
+        base_id = str(
             item.get("id")
             or item.get("videoId")
             or item.get("vod_id")
             or ""
-        )
+        ).strip()
         title = str(
             item.get("title")
             or item.get("name")
             or item.get("vod_name")
             or ""
         ).strip()
-        if not vod_id or not title:
+        if not (base_id or play_key) or not title:
             return None
 
+        vod_id = f"{base_id}||{play_key}" if play_key else base_id
         pic = str(
             item.get("cover")
             or item.get("coverUrl")
@@ -128,10 +167,40 @@ class Spider(Spider):
             "vod_remarks": remarks,
         }
 
+    def _resolve_hls_play_url(self, play_key_or_url):
+        val = str(play_key_or_url or "").strip()
+        if not val:
+            return ""
+        if val.startswith("http") and ".m3u8" in val:
+            return val
+
+        # 若為 ql-... 這類播放 key/token，直接呼叫 long/hls/m3u8/{key}?cdnId=...
+        hls_path = f"/api/v2/home/public/video/long/hls/m3u8/{val}"
+        payload = self._api_get(hls_path, params={"cdnId": self.cdn_id})
+        if isinstance(payload, dict):
+            if payload.get("m3u8_content"):
+                # 回傳 data URI 供支援的播放器直接讀取 m3u8 內容
+                b64_m3u8 = base64.b64encode(
+                    payload["m3u8_content"].encode("utf-8")
+                ).decode("ascii")
+                return f"data:application/vnd.apple.mpegurl;base64,{b64_m3u8}"
+            for k in ["playUrl", "videoUrl", "m3u8", "m3u8Url", "hlsUrl", "url", "m3u8_url"]:
+                if isinstance(payload.get(k), str) and payload[k].startswith("http"):
+                    return payload[k]
+        elif isinstance(payload, str):
+            if payload.startswith("http"):
+                return payload
+            if payload.lstrip().startswith("#EXTM3U"):
+                b64_m3u8 = base64.b64encode(payload.encode("utf-8")).decode("ascii")
+                return f"data:application/vnd.apple.mpegurl;base64,{b64_m3u8}"
+
+        # 退一步回傳完整請求網址，交由播放器/嗅探處理
+        return f"{self.api_base}{hls_path}?cdnId={self.cdn_id}"
+
     def homeContent(self, filter):
         videos = []
         try:
-            res = self.categoryContent("347", "1", filter, {})
+            res = self.categoryContent("cate:347", "1", filter, {})
             videos = res.get("list", [])
         except Exception as e:
             print(f"homeContent error: {e}")
@@ -142,18 +211,23 @@ class Spider(Spider):
 
     def categoryContent(self, tid, pg, filter, extend):
         page = int(pg) if str(pg).isdigit() else 1
+        raw_tid = str(tid)
+        if ":" in raw_tid:
+            req_type, type_id = raw_tid.split(":", 1)
+        else:
+            req_type, type_id = "cate", raw_tid
+
         videos = []
         try:
             params = {
                 "page": page,
                 "limit": 20,
-                "type": "cate",
-                "typeId": str(tid),
+                "type": req_type,
+                "typeId": type_id,
                 "channel": self.channel,
             }
             payload = self._api_get("/api/v2/home/public/video/list", params=params)
-            items = self._extract_video_list(payload)
-            for item in items:
+            for item in self._extract_video_list(payload):
                 vod = self._to_vod(item)
                 if vod:
                     videos.append(vod)
@@ -169,7 +243,12 @@ class Spider(Spider):
         }
 
     def detailContent(self, array):
-        vod_id = str(array[0])
+        raw_id = str(array[0])
+        if "||" in raw_id:
+            vod_id, embedded_key = raw_id.split("||", 1)
+        else:
+            vod_id, embedded_key = raw_id, ""
+
         vod = {
             "vod_id": vod_id,
             "vod_name": vod_id,
@@ -180,25 +259,44 @@ class Spider(Spider):
             "vod_play_url": "",
         }
         try:
-            # TODO: 依實際詳情/播放 API 路徑調整，以下為常見猜測路徑
-            payload = self._api_get(
-                "/api/v2/home/public/video/detail",
-                params={"id": vod_id, "channel": self.channel},
-            )
-            if isinstance(payload, dict):
-                vod["vod_name"] = str(payload.get("title") or payload.get("name") or vod_id)
-                vod["vod_pic"] = str(payload.get("cover") or payload.get("coverUrl") or "")
-                vod["vod_content"] = str(payload.get("description") or payload.get("content") or "")
-                play_url = (
-                    payload.get("playUrl")
-                    or payload.get("videoUrl")
-                    or payload.get("m3u8")
-                    or payload.get("url")
-                    or vod_id
-                )
-                vod["vod_play_url"] = f"正片${play_url}"
-            else:
-                vod["vod_play_url"] = f"正片${vod_id}"
+            play_source = embedded_key
+            if not play_source:
+                # 嘗試常見詳情介面取得播放 key 或連結
+                for path in [
+                    "/api/v2/home/public/video/detail",
+                    "/api/v2/home/public/video/long/detail",
+                ]:
+                    try:
+                        info = self._api_get(
+                            path, params={"id": vod_id, "channel": self.channel}
+                        )
+                        if isinstance(info, dict):
+                            vod["vod_name"] = str(
+                                info.get("title") or info.get("name") or vod_id
+                            )
+                            vod["vod_pic"] = str(
+                                info.get("cover") or info.get("coverUrl") or ""
+                            )
+                            vod["vod_content"] = str(
+                                info.get("description") or info.get("content") or ""
+                            )
+                            candidate = (
+                                info.get("playKey")
+                                or info.get("m3u8Key")
+                                or info.get("hlsKey")
+                                or info.get("playUrl")
+                                or info.get("videoUrl")
+                                or info.get("m3u8")
+                                or info.get("url")
+                            )
+                            if candidate:
+                                play_source = str(candidate)
+                                break
+                    except Exception:
+                        continue
+
+            play_url = self._resolve_hls_play_url(play_source or vod_id)
+            vod["vod_play_url"] = f"正片${play_url}"
         except Exception as e:
             print(f"detailContent error: {e}")
             vod["vod_play_url"] = f"正片${vod_id}"
@@ -226,9 +324,15 @@ class Spider(Spider):
         return {"list": videos}
 
     def playerContent(self, flag, id, vipFlags):
-        is_direct = bool(re.search(r"\.(m3u8|mp4|ts)(\?|$)", id, re.IGNORECASE))
+        is_direct = bool(
+            id.startswith("data:")
+            or re.search(r"\.(m3u8|mp4|ts)(\?|$)", id, re.IGNORECASE)
+        )
         play_headers = {
             "User-Agent": self.headers["User-Agent"],
+            "sec-ch-ua": self.headers["sec-ch-ua"],
+            "sec-ch-ua-mobile": "?0",
+            "sec-ch-ua-platform": '"Windows"',
             "Referer": "https://ath.ath1yl8.com:51222/",
             "Origin": "https://ath.ath1yl8.com:51222",
         }
