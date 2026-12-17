@@ -6,11 +6,14 @@ from bs4 import BeautifulSoup
 import re
 from base.spider import Spider
 import json
+
 sys.path.append('..')
 xurl = "https://www.88xff.com/home.html"
 headerx = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/50.0.2661.87 Safari/537.36'
 }
+
+
 class Spider(Spider):
     global xurl
     global headerx
@@ -28,8 +31,6 @@ class Spider(Spider):
         pass
 
     def homeContent(self, filter):
-        # https://yaselulu.autos/?page_id=9
-
         data = {"name": "John", "age": 31, "city": "New York"}
         res = requests.post('https://spiderscloudcn2.51111666.com/getDataInit', headers=headerx, json=data)
         res.encoding = "utf-8"
@@ -86,9 +87,6 @@ class Spider(Spider):
         if not pg:
             pg = 1
 
-        # https://yaselulu.autos/?cat=3754&paged=1
-
-        videos = []
         try:
             data = {
                 "command": "WEB_GET_INFO",
@@ -128,6 +126,14 @@ class Spider(Spider):
         result['total'] = 999999
         return result
 
+    def _build_play_url(self, ep_name, raw_url):
+        """规范单条播放地址格式：集数$播放链接"""
+        if not raw_url:
+            return ""
+        if "$" in raw_url:
+            return raw_url
+        return f"{ep_name}${raw_url}"
+
     def detailContent(self, ids):
         data2 = {"name": "John", "age": 31, "city": "New York"}
         headers = {
@@ -135,7 +141,6 @@ class Spider(Spider):
             'Content-Type': 'application/json'
         }
         res1 = requests.post('https://spiderscloudcn2.51111666.com/getDataInit', headers=headers, json=data2)
-
         js1 = json.loads(res1.text)
 
         did = ids[0]
@@ -152,15 +157,44 @@ class Spider(Spider):
         res.encoding = "utf-8"
 
         json_dict = json.loads(res.text)
-        if svid:
-            purl = js1['data']['macVodLinkMap'][svid]['LINK_2'] + json_dict['data']["result"]["vod_url"]
-        else:
-            purl = json_dict['data']["result"]["vod_url"]
+        detail = json_dict.get('data', {}).get("result", {})
+        vod_url = detail.get("vod_url", "")
+        link_map = js1.get('data', {}).get('macVodLinkMap', {})
+
+        play_from_list = []
+        play_url_list = []
+
+        # 1. 主线路（原 LINK_2）
+        if svid and str(svid) in link_map:
+            srv_info = link_map[str(svid)]
+            if srv_info.get('LINK_2'):
+                play_from_list.append("直链播放")
+                play_url_list.append(self._build_play_url("正片", srv_info['LINK_2'] + vod_url))
+
+            # 2. 若同一 server 下还有 LINK_1，则增加为备用线路 1
+            if srv_info.get('LINK_1'):
+                play_from_list.append("备用线路1")
+                play_url_list.append(self._build_play_url("正片", srv_info['LINK_1'] + vod_url))
+
+            # 3. 若还有 LINK_3，则增加为备用线路 2
+            if srv_info.get('LINK_3'):
+                play_from_list.append("备用线路2")
+                play_url_list.append(self._build_play_url("正片", srv_info['LINK_3'] + vod_url))
+
+        # 4. 原始 vod_url 兜底线路（若本身是完整链接或需要单独尝试）
+        if vod_url:
+            play_from_list.append("原始地址")
+            play_url_list.append(self._build_play_url("正片", vod_url))
+
+        # 如果没有任何有效源，给一个空占位避免结构缺失
+        if not play_from_list:
+            play_from_list.append("直链播放")
+            play_url_list.append("")
 
         videos.append({
-            "vod_id": '',
-            "vod_name": '',
-            "vod_pic": "",
+            "vod_id": did,
+            "vod_name": detail.get("vod_name", ""),
+            "vod_pic": detail.get("vod_pic", ""),
             "type_name": "ぃぅおか🍬 คิดถึง",
             "vod_year": "",
             "vod_area": "",
@@ -168,8 +202,8 @@ class Spider(Spider):
             "vod_actor": "",
             "vod_director": "",
             "vod_content": "",
-            "vod_play_from": "直链播放",
-            "vod_play_url": purl
+            "vod_play_from": "$$$".join(play_from_list),
+            "vod_play_url": "$$$".join(play_url_list)
         })
 
         result['list'] = videos
@@ -184,8 +218,6 @@ class Spider(Spider):
         return result
 
     def searchContentPage(self, key, quick, page):
-        # https://yaselulu.autos/?s=%E6%88%91%E7%9A%84&paged=2
-
         result = {}
         videos = []
         if not page:
@@ -225,10 +257,9 @@ class Spider(Spider):
         result['limit'] = 90
         result['total'] = 999999
         return result
+
     def searchContent(self, key, quick):
         return self.searchContentPage(key, quick, '1')
-
-
 
     def localProxy(self, params):
         if params['type'] == "m3u8":
@@ -238,16 +269,3 @@ class Spider(Spider):
         elif params['type'] == "ts":
             return self.proxyTs(params)
         return None
-
-
-
-
-
-
-
-
-
-
-
-
-
