@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 # by @嗷呜
 import json
+import re
 import sys
 from base64 import b64decode, b64encode
+from urllib.parse import urljoin
 from pyquery import PyQuery as pq
 from requests import Session
+
 sys.path.append('..')
 from base.spider import Spider
 
@@ -69,7 +72,8 @@ class Spider(Spider):
                 'type_name': k,
                 'type_id': cateManual[k]
             })
-            if k !='4K':filters[cateManual[k]]=[{'key':'type','name':'类型','value':[{'n':'4K','v':'/4k'}]}]
+            if k != '4K':
+                filters[cateManual[k]] = [{'key': 'type', 'name': '类型', 'value': [{'n': '4K', 'v': '/4k'}]}]
         result['class'] = classes
         result['filters'] = filters
         return result
@@ -86,8 +90,9 @@ class Spider(Spider):
         result['limit'] = 90
         result['total'] = 999999
         if tid in ['/4k', '/newest', '/best'] or 'two_click_' in tid:
-            if 'two_click_' in tid: tid = tid.split('click_')[-1]
-            data = self.getpq(f'{tid}{extend.get("type","")}/{pg}')
+            if 'two_click_' in tid:
+                tid = tid.split('click_')[-1]
+            data = self.getpq(f'{tid}{extend.get("type", "")}/{pg}')
             vdata = self.getlist(data(".thumb-list--sidebar .thumb-list__item"))
         elif tid == '/channels':
             data = self.getpq(f'{tid}/{pg}')
@@ -142,6 +147,53 @@ class Spider(Spider):
         result['list'] = vdata
         return result
 
+    def parse_master_m3u8(self, master_url, extra_headers=None):
+        """抓取 master m3u8 並解析 #EXT-X-STREAM-INF 各畫質網址"""
+        req_headers = dict(self.session.headers)
+        if extra_headers:
+            req_headers.update(extra_headers)
+
+        resp = self.session.get(master_url, headers=req_headers, timeout=15)
+        resp.raise_for_status()
+        lines = [line.strip() for line in resp.text.splitlines() if line.strip()]
+
+        variants = []
+        for idx, line in enumerate(lines):
+            if not line.startswith("#EXT-X-STREAM-INF:"):
+                continue
+            if idx + 1 >= len(lines):
+                break
+
+            next_line = lines[idx + 1]
+            if next_line.startswith("#"):
+                continue
+
+            variant_url = urljoin(master_url, next_line)
+            res_match = re.search(r"RESOLUTION=(\d+x\d+)", line)
+            bw_match = re.search(r"BANDWIDTH=(\d+)", line)
+
+            if res_match:
+                label = res_match.group(1)
+            elif bw_match:
+                label = f"{int(bw_match.group(1)) // 1000}kbps"
+            else:
+                label = f"串流{len(variants) + 1}"
+
+            name_match = re.search(r'NAME="([^"]+)"', line)
+            if name_match and name_match.group(1) not in label:
+                label = f"{label} ({name_match.group(1)})"
+
+            variants.append((label, variant_url))
+
+        def sort_key(item):
+            m = re.search(r"(\d+)x(\d+)", item[0])
+            if m:
+                return -(int(m.group(1)) * int(m.group(2)))
+            return 1
+
+        variants.sort(key=sort_key)
+        return variants
+
     def detailContent(self, ids):
         data = self.getpq(ids[0])
         djs = self.getjsdata(data)
@@ -159,32 +211,55 @@ class Spider(Spider):
             'vod_play_from': 'Xhamster',
             'vod_play_url': ''
         }
+        plist = []
         try:
-            plist = []
             d = djs['xplayerSettings']['sources']
             f = d.get('standard')
+
             def custom_sort_key(url):
                 quality = url.split('$')[0]
                 number = ''.join(filter(str.isdigit, quality))
                 number = int(number) if number else 0
                 return -number, quality
-                
+
             if f:
                 for key, value in f.items():
                     if isinstance(value, list):
                         for info in value:
-                            id = self.e64(f'{0}@@@@{info.get("url") or info.get("fallback")}')
-                            plist.append(f"{info.get('label') or info.get('quality')}${id}")
+                            pid = self.e64(f'{0}@@@@{info.get("url") or info.get("fallback")}')
+                            plist.append(f"{info.get('label') or info.get('quality')}${pid}")
             plist.sort(key=custom_sort_key)
+
             if d.get('hls'):
                 for format_type, info in d['hls'].items():
                     if url := info.get('url'):
                         encoded = self.e64(f'{0}@@@@{url}')
                         plist.append(f"{format_type}${encoded}")
-                        
+
         except Exception as e:
-            plist = [f"{vn}${self.e64(f'{1}@@@@{ids[0]}')}"]
             print(f"获取视频信息失败: {str(e)}")
+
+        # 整合指定的 master m3u8 並解析各畫質選集
+        extra_master_url = "https://video-nss-b.xhcdn.com/Rned3CBfHu1-B0HbMjyvtA==,1797508800/media=hls4/multi=256x144:144p:,426x240:240p:,854x480:480p:,1280x720:720p:,1920x1080:1080p.7700b:,3840x2160:2160p.7700b:/023/506/382/_TPL_.av1.mp4.m3u8"
+        try:
+            variants = self.parse_master_m3u8(extra_master_url)
+            if variants:
+                seen_labels = set()
+                for label, v_url in variants:
+                    final_label = label
+                    if final_label in seen_labels:
+                        final_label = f"{label}#{len(seen_labels) + 1}"
+                    seen_labels.add(final_label)
+                    plist.append(f"{final_label}${self.e64(f'0@@@@{v_url}')}")
+            else:
+                plist.append(f"HLS主清單${self.e64(f'0@@@@{extra_master_url}')}")
+        except Exception as e:
+            print(f"解析 master m3u8 失敗: {str(e)}")
+            plist.append(f"HLS主清單${self.e64(f'0@@@@{extra_master_url}')}")
+
+        if not plist:
+            plist = [f"{vn}${self.e64(f'{1}@@@@{ids[0]}')}"]
+
         vod['vod_play_url'] = '#'.join(plist)
         return {'list': [vod]}
 
@@ -267,4 +342,3 @@ class Spider(Spider):
         vhtml = data("script[id='initials-script']").text()
         jst = json.loads(vhtml.split('initials=')[-1][:-1])
         return jst
-
