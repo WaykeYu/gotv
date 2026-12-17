@@ -32,6 +32,24 @@ class Spider(Spider):
                     self.headers["Referer"] = f"{self.site_url}/"
                     self.headers["Origin"] = self.site_url
 
+    def _normalize_site_url(self, href, ref_base):
+        raw = (href or "").strip()
+        if not raw:
+            return ""
+        full_url = urljoin(ref_base, raw)
+        parsed = urlparse(full_url)
+        base_parsed = urlparse(self.site_url)
+        # 若為同系 mvffm 網域（含 www / 非 www），統一歸到 self.site_url
+        if parsed.netloc in ("mvffm.net", "www.mvffm.net") and base_parsed.netloc in (
+            "mvffm.net",
+            "www.mvffm.net",
+        ):
+            return parsed._replace(
+                scheme=base_parsed.scheme or "https",
+                netloc=base_parsed.netloc,
+            ).geturl()
+        return full_url
+
     def _fetch_html(self, url, referer=None):
         try:
             hdrs = dict(self.headers)
@@ -66,7 +84,6 @@ class Spider(Spider):
             return ""
         cleaned = text.replace("\\/", "/")
 
-        # 1. 優先匹配 .m3u8（含 kuktxu.com 等直連 HLS）
         m3u8_match = re.search(
             r"""https?://[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*""",
             cleaned,
@@ -75,7 +92,6 @@ class Spider(Spider):
         if m3u8_match:
             return m3u8_match.group(0)
 
-        # 2. 其次匹配 .mp4
         mp4_match = re.search(
             r"""https?://[^\s"'<>\\]+\.mp4[^\s"'<>\\]*""",
             cleaned,
@@ -84,7 +100,6 @@ class Spider(Spider):
         if mp4_match:
             return mp4_match.group(0)
 
-        # 3. 若出現 /hls/.../plist0.ts 等切片路徑，嘗試推導同目錄 .m3u8
         ts_match = re.search(
             r"""https?://[^\s"'<>\\]+/hls/[^\s"'<>\\]+/[^/"'<>\\]+\.ts(?:\?[^\s"'<>\\]*)?""",
             cleaned,
@@ -101,6 +116,25 @@ class Spider(Spider):
 
         return ""
 
+    def _extract_pic(self, container, ref_base):
+        if not container:
+            return ""
+        candidates = []
+        for img in container.select("img"):
+            for attr in ("data-lazy-src", "data-src", "data-original", "src"):
+                val = (img.get(attr) or "").strip()
+                if val and not val.startswith("data:image/"):
+                    candidates.append(val)
+        for ns in container.select("noscript"):
+            ns_soup = BeautifulSoup(ns.decode_contents(), "html.parser")
+            ns_img = ns_soup.find("img")
+            if ns_img:
+                for attr in ("data-src", "data-lazy-src", "src"):
+                    val = (ns_img.get(attr) or "").strip()
+                    if val and not val.startswith("data:image/"):
+                        candidates.append(val)
+        return urljoin(ref_base, candidates[0]) if candidates else ""
+
     def _parse_cards(self, html, base_url=None):
         videos = []
         if not html:
@@ -108,54 +142,54 @@ class Spider(Spider):
         ref_base = base_url or self.site_url
         soup = BeautifulSoup(html, "html.parser")
 
+        # 排除熱門推薦與輪播干擾，優先抓一般列表卡片
         items = soup.select(
-            "#archive-content .item, .module .content .items .item, .result-item article, .items .item"
+            "#archive-content .item, .module .content:not(.full_width_layout) .items .item, "
+            ".result-item article, .items:not(.featured):not(.slider) .item"
         )
         if not items:
-            items = soup.select(".poster")
+            items = [
+                el
+                for el in soup.select("article.item, .items .item")
+                if not el.find_parent(id="featured-titles")
+                and not el.find_parent(id="slider-tvshows")
+            ]
 
         seen = set()
         for item in items:
-            is_poster_node = item.name == "div" and "poster" in item.get("class", [])
-            poster = item if is_poster_node else item.select_one(".poster")
-
-            link = (poster.select_one("a[href]") if poster else None) or item.select_one("a[href]")
+            poster = item.select_one(".poster, .image") or item
+            link = (
+                item.select_one(".data h3 a[href], .data a[href]")
+                or (poster.select_one("a[href]") if poster else None)
+                or item.select_one("a[href]")
+            )
             if not link:
                 continue
 
-            vod_url = urljoin(ref_base, link.get("href", "").strip())
+            vod_url = self._normalize_site_url(link.get("href"), ref_base)
             if not vod_url or vod_url in seen:
                 continue
 
-            img = (poster.select_one("img") if poster else None) or item.select_one("img")
-            title = ""
-            pic = ""
-            if img:
-                title = (img.get("alt") or "").strip()
-                pic = (
-                    img.get("data-src")
-                    or img.get("data-lazy-src")
-                    or img.get("data-original")
-                    or img.get("src")
-                    or ""
-                ).strip()
-                if pic:
-                    pic = urljoin(ref_base, pic)
-
+            img = item.select_one("img")
+            title = ((img.get("alt") or "").strip() if img else "")
             if not title:
                 title_el = item.select_one(".data h3 a, .data h3, .title a, h3 a, h2 a")
                 if title_el:
                     title = title_el.get_text(" ", strip=True)
 
-            upinfo_el = (poster.select_one(".upinfo") if poster else None) or item.select_one(".upinfo")
-            update_el = (poster.select_one(".update") if poster else None) or item.select_one(".update")
-            quality_el = (poster.select_one(".mepo .quality, .quality") if poster else None) or item.select_one(".quality")
-            rating_el = (poster.select_one(".rating") if poster else None) or item.select_one(".rating")
+            pic = self._extract_pic(item, ref_base)
+
+            upinfo_el = item.select_one(".upinfo")
+            update_el = item.select_one(".update")
+            quality_el = item.select_one(".mepo .quality, .quality, .item_type")
+            rating_el = item.select_one(".rating")
+            year_el = item.select_one(".data span, .metadata span")
 
             upinfo_txt = upinfo_el.get_text(" ", strip=True) if upinfo_el else ""
             update_txt = update_el.get_text(" ", strip=True) if update_el else ""
             quality_txt = quality_el.get_text(" ", strip=True) if quality_el else ""
             rating_txt = rating_el.get_text(" ", strip=True) if rating_el else ""
+            year_txt = year_el.get_text(" ", strip=True) if year_el else ""
 
             remarks_parts = []
             if upinfo_txt:
@@ -164,6 +198,8 @@ class Spider(Spider):
                 remarks_parts.append(quality_txt)
             if update_txt and update_txt != upinfo_txt:
                 remarks_parts.append(update_txt)
+            if year_txt and re.fullmatch(r"(19|20)\d{2}", year_txt):
+                remarks_parts.append(year_txt)
             if rating_txt:
                 remarks_parts.append(rating_txt if rating_txt.startswith("★") else f"★{rating_txt}")
             remarks = " / ".join(remarks_parts)
@@ -232,18 +268,9 @@ class Spider(Spider):
         ]
 
     def _extract_nav_and_filters(self, soup):
-        classes = [
-            {"type_name": "連續劇", "type_id": f"{self.site_url}/drama/"},
-            {"type_name": "電影", "type_id": f"{self.site_url}/movies/"},
-            {"type_name": "電視劇", "type_id": f"{self.site_url}/tvshows/"},
-            {"type_name": "動漫", "type_id": f"{self.site_url}/drama/?genres&region&dtyear&cats&orderby&tvtype=anime"},
-            {"type_name": "韓劇TV", "type_id": "https://korffm.net/"},
-            {"type_name": "短劇", "type_id": "https://infshorts.net/"},
-            {"type_name": "成人", "type_id": f"{self.site_url}/jav/"},
-            {"type_name": "JAVFFM", "type_id": "https://www.javffm.com/"},
-        ]
-        seen_ids = {c["type_id"] for c in classes}
-        seen_names = {c["type_name"] for c in classes}
+        classes = []
+        seen_ids = set()
+        seen_names = set()
 
         skip_names = {
             "首頁", "首页", "Home", "登入", "登录", "註冊", "注册",
@@ -260,30 +287,48 @@ class Spider(Spider):
                 return
             if clean_name in skip_names:
                 return
-            full_url = urljoin(self.site_url, clean_href)
+            full_url = self._normalize_site_url(clean_href, self.site_url)
             if full_url not in seen_ids and clean_name not in seen_names:
                 seen_ids.add(full_url)
                 seen_names.add(clean_name)
                 classes.append({"type_name": clean_name, "type_id": full_url})
 
         if soup:
+            # 1. 優先讀取類別頁二級選單 #main_zi_nav.mi_nav
+            for a in soup.select("#main_zi_nav.mi_nav li a[href], ul.mi_nav li a[href]"):
+                add_class(a.get_text(" ", strip=True), a.get("href"))
+
+            # 2. 補充主導覽或分類選單
             nav_selectors = [
-                ".archive-filter ul.filter:not(.tvtype):not(.region):not(.dtyear) a",
-                "header nav a",
-                ".head-main-nav a",
-                ".nav_items_module a",
-                ".module header a",
-                ".genres a",
-                ".sgeneros a",
-                ".cat-item a",
-                ".menu-item a",
+                ".archive-filter ul.filter:not(.tvtype):not(.region):not(.dtyear) a[href]",
+                "header nav a[href]",
+                ".head-main-nav a[href]",
+                ".genres a[href]",
+                ".sgeneros a[href]",
+                ".cat-item a[href]",
+                ".menu-item:not([id^='menu-item-420']) a[href]",
             ]
             for sel in nav_selectors:
                 for a in soup.select(sel):
-                    txt = a.get_text(" ", strip=True)
-                    href = (a.get("href") or "").strip()
-                    if txt and href:
-                        add_class(txt, href)
+                    add_class(a.get_text(" ", strip=True), a.get("href"))
+
+        # 保底分類（避免頁面未抓到二級選單時空白）
+        fallback_classes = [
+            ("電影", f"{self.site_url}/movies/"),
+            ("海量連續劇", f"{self.site_url}/drama/"),
+            ("電視劇", f"{self.site_url}/tvshows/"),
+            ("動漫", f"{self.site_url}/drama/?genres&region&dtyear&cats&orderby&tvtype=anime"),
+            ("韓劇TV", "https://korffm.net/"),
+            ("最新更新", f"{self.site_url}/movies/?genres&region&dtyear&cats&orderby=modified&tvtype"),
+            ("系列電影", f"{self.site_url}/movieseries/"),
+            ("Netflix電影", f"{self.site_url}/cats/netflix/"),
+            ("Netflix影集", f"{self.site_url}/network/netflix/"),
+            ("短劇", "https://infshorts.net/"),
+            ("成人", f"{self.site_url}/jav/"),
+            ("JAVFFM", "https://www.javffm.com/"),
+        ]
+        for fname, furl in fallback_classes:
+            add_class(fname, furl)
 
         drama_filters = self._build_drama_filters()
         filters_dict = {}
@@ -382,22 +427,21 @@ class Spider(Spider):
 
         if soup:
             h1 = soup.select_one(".sheader .data h1, h1")
-            title = h1.get_text(" ", strip=True) if h1 else (soup.title.get_text(" ", strip=True) if soup.title else "")
+            title = (
+                h1.get_text(" ", strip=True)
+                if h1
+                else (soup.title.get_text(" ", strip=True) if soup.title else "")
+            )
 
-            poster_img = soup.select_one(".sheader .poster img, .poster img")
-            if poster_img:
-                pic = (
-                    poster_img.get("data-src")
-                    or poster_img.get("data-lazy-src")
-                    or poster_img.get("src")
-                    or ""
-                ).strip()
-                if pic:
-                    pic = urljoin(vod_url, pic)
+            pic = self._extract_pic(soup.select_one(".sheader .poster, .poster"), vod_url)
 
             desc_el = soup.select_one("#info .wp-content p, .wp-content p, meta[name='description']")
             if desc_el:
-                desc = (desc_el.get("content") if desc_el.name == "meta" else desc_el.get_text(" ", strip=True) or "").strip()
+                desc = (
+                    desc_el.get("content")
+                    if desc_el.name == "meta"
+                    else desc_el.get_text(" ", strip=True) or ""
+                ).strip()
 
             date_el = soup.select_one(".extra .date")
             if date_el:
@@ -424,8 +468,12 @@ class Spider(Spider):
                     play_url_list.append("#".join(ep_items))
 
             if not play_url_list:
-                player_options = soup.select(".dooplay_player .options ul li[data-post], .dooplay_player .options ul li")
-                iframe = soup.select_one(".responsiveWrapper iframe[src], .dooplay_player iframe[src], iframe[src]")
+                player_options = soup.select(
+                    ".dooplay_player .options ul li[data-post], .dooplay_player .options ul li"
+                )
+                iframe = soup.select_one(
+                    ".responsiveWrapper iframe[src], .dooplay_player iframe[src], iframe[src]"
+                )
                 if iframe and iframe.get("src"):
                     src_url = urljoin(vod_url, iframe.get("src").strip())
                     play_from_list.append("預設線路")
@@ -480,10 +528,16 @@ class Spider(Spider):
                 "url": "",
             }
 
+        parsed_target = urlparse(target_url)
+        ref_origin = (
+            f"{parsed_target.scheme}://{parsed_target.netloc}"
+            if parsed_target.scheme and parsed_target.netloc
+            else self.site_url
+        )
         headers = {
             "User-Agent": self.headers["User-Agent"],
-            "Referer": "https://www.mvffm.net/",
-            "Origin": "https://www.mvffm.net",
+            "Referer": f"{ref_origin}/",
+            "Origin": ref_origin,
         }
 
         if re.search(r"\.(m3u8|mp4)(\?|$)", target_url, re.I):
@@ -494,8 +548,8 @@ class Spider(Spider):
             }
 
         try:
-            html = self._fetch_html(target_url, referer="https://www.mvffm.net/")
-            stream_url = self._extract_stream_url(html, "https://www.mvffm.net/")
+            html = self._fetch_html(target_url, referer=f"{self.site_url}/")
+            stream_url = self._extract_stream_url(html, f"{self.site_url}/")
             if stream_url:
                 is_direct = bool(re.search(r"\.(m3u8|mp4)(\?|$)", stream_url, re.I))
                 return {
