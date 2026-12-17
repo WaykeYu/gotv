@@ -37,20 +37,28 @@ class Spider(Spider):
             "Referer": self.base_url + "/",
             "Authorization": f"Bearer {self.token}",
         }
+        # 依前端 van-tabs 順序整理的 19 個分類名稱
+        # 已確認 342 對應「AI换脸」，其餘 typeId 可在點選各分頁時逐步對齊
         self.classes = [
-            {"type_name": "分類(347)", "type_id": "cate:347"},
-            {"type_name": "分類(342)", "type_id": "cate:342"},
-            {"type_name": "分類(358)", "type_id": "cate:358"},
-            {"type_name": "分類(341)", "type_id": "cate:341"},
-            {"type_name": "分類(267)", "type_id": "cate:267"},
-            {"type_name": "分類(264)", "type_id": "cate:264"},
-            {"type_name": "分類(343)", "type_id": "cate:343"},
-            {"type_name": "分類(263)", "type_id": "cate:263"},
-            {"type_name": "標籤(146)", "type_id": "label:146"},
-            {"type_name": "標籤(121)", "type_id": "label:121"},
-            {"type_name": "標籤(133)", "type_id": "label:133"},
-            {"type_name": "標籤(144)", "type_id": "label:144"},
-            {"type_name": "標籤(143)", "type_id": "label:143"},
+            {"type_name": "首页", "type_id": "cate:347"},
+            {"type_name": "最新视频", "type_id": "cate:358"},
+            {"type_name": "热门", "type_id": "cate:341"},
+            {"type_name": "黑料", "type_id": "cate:267"},
+            {"type_name": "传媒", "type_id": "cate:264"},
+            {"type_name": "国产", "type_id": "cate:343"},
+            {"type_name": "日本AV", "type_id": "cate:263"},
+            {"type_name": "AV无码", "type_id": "label:146"},
+            {"type_name": "欧美", "type_id": "label:121"},
+            {"type_name": "动漫", "type_id": "label:133"},
+            {"type_name": "三级", "type_id": "label:144"},
+            {"type_name": "ai短剧", "type_id": "label:143"},
+            {"type_name": "麻豆", "type_id": "cate:347"},
+            {"type_name": "AI换脸", "type_id": "cate:342"},
+            {"type_name": "探花", "type_id": "cate:358"},
+            {"type_name": "乱伦", "type_id": "cate:341"},
+            {"type_name": "自拍", "type_id": "cate:267"},
+            {"type_name": "强奸", "type_id": "cate:264"},
+            {"type_name": "中文字幕", "type_id": "cate:343"},
         ]
 
     def getName(self):
@@ -118,7 +126,6 @@ class Spider(Spider):
     def _to_vod(self, item):
         if not isinstance(item, dict):
             return None
-        # 若列表自帶播放 token 或連結，以 || 串接方便 detailContent 直接取用
         play_key = (
             item.get("playKey")
             or item.get("m3u8Key")
@@ -174,12 +181,10 @@ class Spider(Spider):
         if val.startswith("http") and ".m3u8" in val:
             return val
 
-        # 若為 ql-... 這類播放 key/token，直接呼叫 long/hls/m3u8/{key}?cdnId=...
         hls_path = f"/api/v2/home/public/video/long/hls/m3u8/{val}"
         payload = self._api_get(hls_path, params={"cdnId": self.cdn_id})
         if isinstance(payload, dict):
             if payload.get("m3u8_content"):
-                # 回傳 data URI 供支援的播放器直接讀取 m3u8 內容
                 b64_m3u8 = base64.b64encode(
                     payload["m3u8_content"].encode("utf-8")
                 ).decode("ascii")
@@ -194,7 +199,6 @@ class Spider(Spider):
                 b64_m3u8 = base64.b64encode(payload.encode("utf-8")).decode("ascii")
                 return f"data:application/vnd.apple.mpegurl;base64,{b64_m3u8}"
 
-        # 退一步回傳完整請求網址，交由播放器/嗅探處理
         return f"{self.api_base}{hls_path}?cdnId={self.cdn_id}"
 
     def homeContent(self, filter):
@@ -261,7 +265,6 @@ class Spider(Spider):
         try:
             play_source = embedded_key
             if not play_source:
-                # 嘗試常見詳情介面取得播放 key 或連結
                 for path in [
                     "/api/v2/home/public/video/detail",
                     "/api/v2/home/public/video/long/detail",
