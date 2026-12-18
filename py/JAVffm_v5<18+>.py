@@ -227,6 +227,15 @@ class Spider(BaseSpider):
                     return ""
         return ""
 
+    def _format_query(self, pairs):
+        parts = []
+        for k, v in pairs:
+            if v is None or str(v) == "":
+                parts.append(k)
+            else:
+                parts.append(urlencode({k: v}))
+        return "&".join(parts)
+
     def _build_list_urls(self, tid="", pg="1", ext=None):
         ext = self._normalize_ext(ext)
         page = max(1, int(pg or 1))
@@ -234,16 +243,10 @@ class Spider(BaseSpider):
         year = ext.get("dtyear", "")
         order = ext.get("orderby", "")
 
-        params = {}
-        if year:
-            params["dtyear"] = year
-        if order:
-            params["orderby"] = order
-        if tvtype:
-            params["tvtype"] = tvtype
-
         base = self.DRAMA_URL if page == 1 else f"{self.DRAMA_URL}page/{page}/"
-        urls = [f"{base}?{urlencode(params)}" if params else base, base]
+        q_raw = self._format_query([("dtyear", year), ("orderby", order), ("tvtype", tvtype)])
+        urls = [f"{base}?{q_raw}" if q_raw else base, base]
+
         if tvtype:
             tv_base = f"{self.BASE_URL}/tvtype/{tvtype}/"
             tv_url = tv_base if page == 1 else f"{tv_base}page/{page}/"
