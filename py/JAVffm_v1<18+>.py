@@ -4,7 +4,6 @@ import json
 from html import unescape
 from urllib.parse import urljoin, urlparse, quote
 import requests
-from bs4 import BeautifulSoup
 from base.spider import Spider
 
 
@@ -43,12 +42,6 @@ class Spider(Spider):
         except Exception:
             return ""
 
-    def _make_soup(self, html):
-        try:
-            return BeautifulSoup(html, "lxml")
-        except Exception:
-            return BeautifulSoup(html, "html.parser")
-
     def _page_url(self, base_url, pg):
         pg = int(pg)
         if pg <= 1:
@@ -74,6 +67,13 @@ class Spider(Spider):
             m = re.search(pat, target or "", re.I)
             if m:
                 return m.group(1)
+        return ""
+
+    def _attr(self, tag_or_seg, names):
+        for name in names:
+            m = re.search(rf'\b{re.escape(name)}=["\']([^"\']*)["\']', tag_or_seg, re.I)
+            if m:
+                return m.group(1).strip()
         return ""
 
     def homeContent(self, filter):
@@ -109,16 +109,20 @@ class Spider(Spider):
         if not html:
             return videos
 
-        soup = self._make_soup(html)
-
-        # 1. 優先解析 <div class="poster">（相容多層 div 結構）
-        for poster in soup.select("div.poster"):
-            a = poster.find("a", href=True)
-            img = poster.find("img")
-            if not a or not img:
+        # 1. 優先解析 <div class="poster">（切段避免內層多餘 </div> 提早截斷）
+        poster_chunks = re.split(
+            r'<div[^>]+class=["\'][^"\']*\bposter\b[^"\']*["\'][^>]*>',
+            html,
+            flags=re.I,
+        )
+        for chunk in poster_chunks[1:]:
+            seg = chunk[:2000]
+            a_m = re.search(r'<a[^>]+href=["\']([^"\']+)["\']', seg, re.I)
+            img_m = re.search(r'<img\b[^>]*>', seg, re.I)
+            if not a_m or not img_m:
                 continue
 
-            href = a["href"].strip()
+            href = a_m.group(1).strip()
             if not href or href.startswith(("#", "javascript:")):
                 continue
 
@@ -126,23 +130,33 @@ class Spider(Spider):
             if vod_id in seen:
                 continue
 
-            pic = img.get("data-src") or img.get("data-original") or img.get("src") or ""
-            title = self._clean_text(img.get("alt") or "")
+            img_tag = img_m.group(0)
+            pic = self._attr(img_tag, ("data-src", "data-original", "src"))
+            title = self._clean_text(self._attr(img_tag, ("alt", "title")))
+
             if not title:
-                parent = poster.parent
-                title_el = parent.select_one(".data h3 a, .data a, h3 a") if parent else None
-                title = self._clean_text(title_el.get_text(" ") if title_el else "")
+                data_m = re.search(
+                    r'<div[^>]+class=["\'][^"\']*\bdata\b[^"\']*["\'][^>]*>.*?<a[^>]*>(.*?)</a>',
+                    seg,
+                    re.S | re.I,
+                )
+                if data_m:
+                    title = self._clean_text(data_m.group(1))
             if not title:
                 continue
 
-            update_el = poster.select_one(".update")
-            remarks = self._clean_text(update_el.get_text(" ")) if update_el else self._extract_code(title)
+            upd_m = re.search(
+                r'<div[^>]+class=["\'][^"\']*\bupdate\b[^"\']*["\'][^>]*>(.*?)</div>',
+                seg,
+                re.S | re.I,
+            )
+            remarks = self._clean_text(upd_m.group(1)) if upd_m else self._extract_code(title)
 
             seen.add(vod_id)
             videos.append({
                 "vod_id": vod_id,
                 "vod_name": title,
-                "vod_pic": urljoin(base_url, pic.strip()) if pic else "",
+                "vod_pic": urljoin(base_url, pic) if pic else "",
                 "vod_remarks": remarks,
             })
 
@@ -150,51 +164,70 @@ class Spider(Spider):
             return videos
 
         # 2. 備援：解析 <article class="item">
-        for art in soup.select("article.item"):
-            a = art.select_one(".data h3 a, .data a, .poster a[href], a[href]")
-            if not a or not a.get("href"):
+        art_chunks = re.split(
+            r'<article[^>]+class=["\'][^"\']*\bitem\b[^"\']*["\'][^>]*>',
+            html,
+            flags=re.I,
+        )
+        for chunk in art_chunks[1:]:
+            seg = chunk[:3000]
+            a_m = (
+                re.search(r'<div[^>]+class=["\'][^"\']*\bdata\b[^"\']*["\'][^>]*>.*?<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', seg, re.S | re.I)
+                or re.search(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', seg, re.S | re.I)
+            )
+            if not a_m:
                 continue
-            vod_id = urljoin(base_url, a["href"].strip())
+            href = a_m.group(1).strip()
+            if not href or href.startswith(("#", "javascript:")):
+                continue
+            vod_id = urljoin(base_url, href)
             if vod_id in seen:
                 continue
 
-            img = art.select_one(".poster img, img")
+            img_m = re.search(r'<img\b[^>]*>', seg, re.I)
             pic = ""
             alt_title = ""
-            if img:
-                pic = img.get("data-src") or img.get("data-original") or img.get("src") or ""
-                alt_title = self._clean_text(img.get("alt") or "")
+            if img_m:
+                img_tag = img_m.group(0)
+                pic = self._attr(img_tag, ("data-src", "data-original", "src"))
+                alt_title = self._clean_text(self._attr(img_tag, ("alt", "title")))
 
-            title = self._clean_text(a.get_text(" ")) or alt_title
+            title = self._clean_text(a_m.group(2)) or alt_title
             if not title:
                 continue
 
-            update_el = art.select_one(".update")
-            remarks = self._clean_text(update_el.get_text(" ")) if update_el else self._extract_code(title)
+            upd_m = re.search(
+                r'<div[^>]+class=["\'][^"\']*\bupdate\b[^"\']*["\'][^>]*>(.*?)</div>',
+                seg,
+                re.S | re.I,
+            )
+            remarks = self._clean_text(upd_m.group(1)) if upd_m else self._extract_code(title)
 
             seen.add(vod_id)
             videos.append({
                 "vod_id": vod_id,
                 "vod_name": title,
-                "vod_pic": urljoin(base_url, pic.strip()) if pic else "",
+                "vod_pic": urljoin(base_url, pic) if pic else "",
                 "vod_remarks": remarks,
             })
 
         if videos:
             return videos
 
-        # 3. 最終備援：通用連結卡片
-        for a in soup.find_all("a", href=True):
-            href = a["href"].strip()
+        # 3. 最終備援：通用包含圖片的連結
+        for m in re.finditer(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', html, re.S | re.I):
+            href = m.group(1).strip()
+            inner = m.group(2)
             if not href or href.startswith(("#", "javascript:")):
                 continue
             if any(x in href for x in ("/page/", "/tag/", "/category/", "/genre/", "/tvtype/", "/login", "/search")):
                 continue
-            img = a.find("img")
-            if not img:
+            img_m = re.search(r'<img\b[^>]*>', inner, re.I)
+            if not img_m:
                 continue
-            pic = img.get("data-src") or img.get("data-original") or img.get("src") or ""
-            title = self._clean_text(img.get("alt") or a.get_text(" "))
+            img_tag = img_m.group(0)
+            pic = self._attr(img_tag, ("data-src", "data-original", "src"))
+            title = self._clean_text(self._attr(img_tag, ("alt", "title")) or inner)
             vod_id = urljoin(base_url, href)
             if not title or vod_id in seen:
                 continue
@@ -202,57 +235,82 @@ class Spider(Spider):
             videos.append({
                 "vod_id": vod_id,
                 "vod_name": title,
-                "vod_pic": urljoin(base_url, pic.strip()) if pic else "",
+                "vod_pic": urljoin(base_url, pic) if pic else "",
                 "vod_remarks": self._extract_code(title),
             })
 
         return videos
 
-    def _extract_dbl(self, soup, label):
-        for box in soup.select("div.dramacbox div.dbl"):
-            txt = box.get_text(" ", strip=True)
-            if label in txt:
-                cleaned = re.sub(rf"^.*?{re.escape(label)}[：:]\s*", "", txt, count=1)
+    def _extract_dbl(self, html, label):
+        for m in re.finditer(
+            r'<div[^>]+class=["\'][^"\']*\bdbl\b[^"\']*["\'][^>]*>(.*?)</div>',
+            html,
+            re.S | re.I,
+        ):
+            raw = m.group(1)
+            if label in raw:
+                cleaned = re.sub(rf"^.*?{re.escape(label)}[：:]\s*", "", raw, count=1, flags=re.S)
                 return self._clean_text(cleaned)
         return ""
 
     def detailContent(self, array):
         vod_url = array[0]
         html = self._fetch(vod_url)
-        soup = self._make_soup(html)
 
-        h1 = soup.select_one(".data h1, h1")
-        title = self._clean_text(h1.get_text(" ") if h1 else "")
+        h1_m = (
+            re.search(r'<div[^>]+class=["\'][^"\']*\bdata\b[^"\']*["\'][^>]*>.*?<h1[^>]*>(.*?)</h1>', html, re.S | re.I)
+            or re.search(r'<h1[^>]*>(.*?)</h1>', html, re.S | re.I)
+        )
+        title = self._clean_text(h1_m.group(1)) if h1_m else ""
         if not title:
-            title_el = soup.find("title")
-            title = self._clean_text(title_el.get_text(" ") if title_el else "影片")
+            t_m = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+            title = self._clean_text(t_m.group(1)) if t_m else "影片"
 
-        og_img = soup.find("meta", attrs={"property": "og:image"})
-        pic = urljoin(vod_url, og_img["content"].strip()) if og_img and og_img.get("content") else ""
+        og_m = re.search(
+            r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+            html,
+            re.I,
+        )
+        pic = urljoin(vod_url, og_m.group(1).strip()) if og_m else ""
 
-        code = self._extract_dbl(soup, "番號") or self._extract_code(title)
-        genre = self._extract_dbl(soup, "類型")
-        actor = self._extract_dbl(soup, "主演")
-        director = self._extract_dbl(soup, "導演")
-        area = self._extract_dbl(soup, "地區")
-        year = self._extract_dbl(soup, "年份")
-        updated = self._extract_dbl(soup, "更新時間")
+        code = self._extract_dbl(html, "番號") or self._extract_code(title)
+        genre = self._extract_dbl(html, "類型")
+        actor = self._extract_dbl(html, "主演")
+        director = self._extract_dbl(html, "導演")
+        area = self._extract_dbl(html, "地區")
+        year = self._extract_dbl(html, "年份")
+        updated = self._extract_dbl(html, "更新時間")
 
         api_m = re.search(r'"url_api"\s*:\s*"([^"]+)"', html)
-        api_base = unescape(api_m.group(1)).replace(r"\/", "/") if api_m else urljoin(vod_url, "/wp-json/dooplayer/v1/post/")
+        api_base = (
+            unescape(api_m.group(1)).replace(r"\/", "/")
+            if api_m
+            else urljoin(vod_url, "/wp-json/dooplayer/v1/post/")
+        )
         post_id = self._extract_post_id(vod_url, html)
 
-        tab_el = soup.select_one(".jujilist .single_tabs ul.idTabs li a, ul.idTabs li a")
-        source_label = self._clean_text(tab_el.get_text(" ") if tab_el else "") or "FLV 1"
+        tab_m = re.search(
+            r'<ul[^>]+class=["\'][^"\']*idTabs[^"\']*["\'][^>]*>.*?<a[^>]*>(.*?)</a>',
+            html,
+            re.S | re.I,
+        )
+        source_label = self._clean_text(tab_m.group(1)) if tab_m else "FLV 1"
 
-        opts = soup.select("a.dooplay_player_option")
+        opts = list(
+            re.finditer(
+                r'<a\b[^>]*class=["\'][^"\']*dooplay_player_option[^"\']*["\'][^>]*>(.*?)</a>',
+                html,
+                re.S | re.I,
+            )
+        )
         play_items = []
         if opts and post_id:
-            for idx, opt in enumerate(opts, start=1):
-                label = self._clean_text(opt.get_text(" ")) or f"HD-{idx}"
-                nume = (opt.get("data-nume") or str(idx)).strip()
-                ptype = (opt.get("data-type") or "drama").strip()
-                direct = (opt.get("data-url") or opt.get("data-src") or opt.get("data-href") or "").strip()
+            for idx, om in enumerate(opts, start=1):
+                tag = om.group(0)
+                label = self._clean_text(om.group(1)) or f"HD-{idx}"
+                nume = self._attr(tag, ("data-nume",)) or str(idx)
+                ptype = self._attr(tag, ("data-type",)) or "drama"
+                direct = self._attr(tag, ("data-url", "data-src", "data-href"))
                 if direct:
                     play_items.append(f"{label}${urljoin(vod_url, direct)}")
                 else:
@@ -306,7 +364,9 @@ class Spider(Spider):
             try:
                 info = json.loads(raw)
                 page_ref = info.get("page") or page_ref
-                api_base = (info.get("api") or urljoin(page_ref, "/wp-json/dooplayer/v1/post/")).rstrip("/")
+                api_base = (
+                    info.get("api") or urljoin(page_ref, "/wp-json/dooplayer/v1/post/")
+                ).rstrip("/")
                 post_id = info.get("post", "")
                 ptype = info.get("type", "drama")
                 nume = info.get("nume", "1")
@@ -331,7 +391,11 @@ class Spider(Spider):
                                 embed_url = unescape(v)
                                 break
                 if not embed_url:
-                    m = re.search(r'(https?://[^\s"\'<>]+(?:\.m3u8|\.mp4|embed|player)[^\s"\'<>]*)', txt, re.I)
+                    m = re.search(
+                        r'(https?://[^\s"\'<>]+(?:\.m3u8|\.mp4|embed|player)[^\s"\'<>]*)',
+                        txt,
+                        re.I,
+                    )
                     if m:
                         embed_url = unescape(m.group(1))
 
