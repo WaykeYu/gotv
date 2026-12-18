@@ -3,6 +3,7 @@
 import sys
 import re
 import json
+import base64
 import urllib.parse
 import requests
 from bs4 import BeautifulSoup
@@ -173,67 +174,68 @@ class Spider(Spider):
                 return urllib.parse.urljoin(self.host, val)
         return ""
 
-    def _detect_post_id(self, soup, html, page_url):
-        # 1. 從選項屬性抓
-        opt = soup.select_one(".sourcelist .dooplay_player_option[data-post]")
-        if opt and opt.get("data-post"):
-            return opt["data-post"].strip()
+    def _decode_b64_url(self, val):
+        raw = (val or "").strip()
+        if not raw:
+            return ""
+        if raw.startswith("http://") or raw.startswith("https://"):
+            return raw
+        # 補齊 padding 並解碼 Base64
+        padded = raw + "=" * (-len(raw) % 4)
+        for decoder in (base64.b64decode, base64.urlsafe_b64decode):
+            try:
+                decoded = decoder(padded).decode("utf-8", errors="ignore").strip()
+                if decoded.startswith("http://") or decoded.startswith("https://"):
+                    return decoded
+            except Exception:
+                continue
+        return ""
 
-        # 2. 從 shortlink / body class / 腳本變數抓
-        shortlink = soup.find("link", rel="shortlink")
-        if shortlink and shortlink.get("href"):
-            m = re.search(r"[?&]p=(\d+)", shortlink["href"])
-            if m:
-                return m.group(1)
+    def _extract_js_array(self, html, key):
+        m = re.search(rf'\b{re.escape(key)}\s*:\s*(\[[\s\S]*?\])(?=\s*,\s*(?:tables|tbcur|postid|pkey|theme|prvimg|videourl|vcactive|username|watch|\}}))', html or "")
+        if not m:
+            m = re.search(rf'\b{re.escape(key)}\s*:\s*(\[[\s\S]*?\])', html or "")
+        if not m:
+            return None
+        arr_str = m.group(1)
+        # 移除尾逗號以利 json.loads
+        arr_str_clean = re.sub(r',\s*([\]}])', r'\1', arr_str)
+        try:
+            return json.loads(arr_str_clean)
+        except Exception:
+            return None
 
-        body = soup.find("body")
-        if body and body.get("class"):
-            for cls in body.get("class", []):
-                m = re.match(r"^postid-(\d+)$", cls)
-                if m:
-                    return m.group(1)
+    def _extract_sources_from_vue(self, html):
+        sources = []
+        videourls = self._extract_js_array(html, "videourls")
+        if not isinstance(videourls, list) or not videourls:
+            return []
 
-        for pat in (r'"post_id"\s*[:=]\s*["\']?(\d+)', r'postid\s*[:=]\s*["\']?(\d+)', r'var\s+post_id\s*=\s*(\d+)'):
-            m = re.search(pat, html or "")
-            if m:
-                return m.group(1)
-
-        # 3. 退回網址尾端數字（例如 /drama/136003/）
-        m = re.search(r"/(\d+)/?$", page_url or "")
-        return m.group(1) if m else ""
-
-    def _extract_episodes(self, soup, html, page_url):
-        play_list = []
-        options = soup.select(".sourcelist .jujiepisodios a.dooplay_player_option, .jujiepisodios a.dooplay_player_option")
-        if options:
-            post_id = self._detect_post_id(soup, html, page_url)
-            for idx, a in enumerate(options, start=1):
-                name = re.sub(r"\s+", " ", a.get_text(" ", strip=True) or "").strip() or f"{idx:02d}"
-                ep_post = (a.get("data-post") or post_id or "").strip()
-                ep_nume = (a.get("data-nume") or str(idx)).strip()
-                ep_type = (a.get("data-type") or "tv").strip()
-                ep_url = (a.get("href") or a.get("data-url") or "").strip()
-                if ep_url:
-                    full_ep_url = urllib.parse.urljoin(self.host, ep_url)
-                    play_list.append(f"{name}${full_ep_url}")
+        tables = self._extract_js_array(html, "tables")
+        table_names = []
+        if isinstance(tables, list):
+            for i, t in enumerate(tables, start=1):
+                if isinstance(t, dict):
+                    name = (t.get("ht") or t.get("name") or f"片源 {i}").strip()
                 else:
-                    payload = f"dooplay|{page_url}|{ep_post}|{ep_nume}|{ep_type}"
-                    play_list.append(f"{name}${payload}")
-            return play_list
+                    name = f"片源 {i}"
+                table_names.append(name)
 
-        # 備援：一般連結型分集
-        seen = set()
-        for a in soup.select('.episodios a, .episodes a, .episode-list a, .playlist a, a[href*="/episode/"], a[href*="/ep/"]'):
-            href = (a.get("href") or a.get("data-url") or "").strip()
-            if not href or href.startswith("#"):
+        for idx, ep_group in enumerate(videourls):
+            if not isinstance(ep_group, list) or not ep_group:
                 continue
-            full_url = urllib.parse.urljoin(self.host, href)
-            if full_url == page_url or full_url in seen:
-                continue
-            seen.add(full_url)
-            name = re.sub(r"\s+", " ", a.get_text(" ", strip=True) or "").strip() or f"第{len(play_list) + 1}集"
-            play_list.append(f"{name}${full_url}")
-        return play_list
+            from_name = table_names[idx] if idx < len(table_names) else f"片源 {idx + 1}"
+            ep_items = []
+            for ep_idx, ep in enumerate(ep_group, start=1):
+                if not isinstance(ep, dict):
+                    continue
+                ep_name = (ep.get("name") or f"{ep_idx:02d}").strip()
+                ep_url = self._decode_b64_url(ep.get("url") or "")
+                if ep_url:
+                    ep_items.append(f"{ep_name}${ep_url}")
+            if ep_items:
+                sources.append((from_name, "#".join(ep_items)))
+        return sources
 
     def detailContent(self, array):
         ids = array[0]
@@ -249,6 +251,10 @@ class Spider(Spider):
 
         h1 = container.find("h1")
         title = h1.get_text(strip=True) if h1 else ""
+        if not title:
+            m_title = re.search(r'title\s*:\s*["\']([^"\']+)["\']', html)
+            if m_title:
+                title = m_title.group(1).strip()
         if not title and soup.title:
             title = soup.title.get_text(strip=True).split("-")[0].strip()
 
@@ -274,9 +280,21 @@ class Spider(Spider):
         if desc_p:
             content = desc_p.get_text(strip=True)
 
-        play_list = self._extract_episodes(soup, html, url)
-        if not play_list:
-            play_list = [f"{remarks or '播放全集'}${url}"]
+        sources = self._extract_sources_from_vue(html)
+        if sources:
+            play_from = "$$$".join(name for name, _ in sources)
+            play_url = "$$$".join(urls for _, urls in sources)
+        else:
+            play_from = "INF短劇"
+            options = soup.select(".sourcelist .jujiepisodios a.dooplay_player_option, .dooplay_player_option")
+            if options:
+                ep_list = []
+                for idx, a in enumerate(options, start=1):
+                    name = re.sub(r"\s+", " ", a.get_text(" ", strip=True) or "").strip() or f"{idx:02d}"
+                    ep_list.append(f"{name}${url}")
+                play_url = "#".join(ep_list)
+            else:
+                play_url = f"{remarks or '播放全集'}${url}"
 
         vod = {
             "vod_id": url,
@@ -287,8 +305,8 @@ class Spider(Spider):
             "vod_area": meta_info.get("地區", ""),
             "type_name": meta_info.get("類型", ""),
             "vod_content": content,
-            "vod_play_from": "INF短劇",
-            "vod_play_url": "#".join(play_list),
+            "vod_play_from": play_from,
+            "vod_play_url": play_url,
         }
         return {"list": [vod]}
 
@@ -324,57 +342,15 @@ class Spider(Spider):
             "Origin": origin,
         }
 
-    def _resolve_dooplay_ajax(self, page_url, post_id, nume, ep_type):
-        if not post_id:
-            return ""
-        ajax_url = f"{self.host}/wp-admin/admin-ajax.php"
-        headers = dict(self.headers)
-        headers["Referer"] = page_url
-        headers["X-Requested-With"] = "XMLHttpRequest"
-
-        for action_name in ("doo_player_ajax", "get_player_ajax"):
-            for t in (ep_type, "tv", "movie"):
-                try:
-                    resp = self.session.post(
-                        ajax_url,
-                        data={"action": action_name, "post": post_id, "nume": nume, "type": t},
-                        headers=headers,
-                        timeout=10,
-                    )
-                    txt = resp.text or ""
-                    if not txt or txt == "0":
-                        continue
-                    try:
-                        data = json.loads(txt)
-                        embed_url = (data.get("embed_url") or data.get("url") or "").strip()
-                        if embed_url:
-                            return embed_url.replace("\\/", "/")
-                    except Exception:
-                        pass
-                    m = re.search(r'(https?://[^\s"\'<>]+(?:\.m3u8|\.mp4)[^\s"\'<>]*)', txt)
-                    if m:
-                        return m.group(1).replace("\\/", "/")
-                    m_iframe = re.search(r'<iframe[^>]+src=["\']([^"\']+)["\']', txt, re.I)
-                    if m_iframe:
-                        return urllib.parse.urljoin(self.host, m_iframe.group(1))
-                except Exception:
-                    continue
-        return ""
-
     def playerContent(self, flag, id, vipFlags):
-        raw = (id or "").strip()
-        if not raw:
+        url = (id or "").strip()
+        if not url:
             return {"parse": 0, "url": "", "header": self.headers}
 
-        url = raw
-        if raw.startswith("dooplay|"):
-            parts = raw.split("|")
-            page_url = parts[1] if len(parts) > 1 else self.host + "/"
-            post_id = parts[2] if len(parts) > 2 else ""
-            nume = parts[3] if len(parts) > 3 else "1"
-            ep_type = parts[4] if len(parts) > 4 else "tv"
-            resolved = self._resolve_dooplay_ajax(page_url, post_id, nume, ep_type)
-            url = resolved or page_url
+        # 若傳入的是殘留 Base64，先嘗試解碼
+        decoded = self._decode_b64_url(url)
+        if decoded:
+            url = decoded
 
         if self.isVideoFormat(url):
             headers = self._build_stream_headers(url)
@@ -398,27 +374,14 @@ class Spider(Spider):
 
         html = self._get_html(url)
         if html:
+            sources = self._extract_sources_from_vue(html)
+            if sources and sources[0][1]:
+                first_url = sources[0][1].split("#", 1)[0].split("$", 1)[-1]
+                return self.playerContent(flag, first_url, vipFlags)
+
             m3u8_match = re.search(r'(https?://[^\s"\'<>]+\.m3u8[^\s"\'<>]*)', html)
             if m3u8_match:
                 return self.playerContent(flag, m3u8_match.group(1).replace("\\/", "/"), vipFlags)
-
-            mp4_match = re.search(r'(https?://[^\s"\'<>]+\.mp4[^\s"\'<>]*)', html)
-            if mp4_match:
-                mp4_url = mp4_match.group(1).replace("\\/", "/")
-                return {"parse": 0, "url": mp4_url, "header": self._build_stream_headers(mp4_url)}
-
-            soup = BeautifulSoup(html, "html.parser")
-            source = soup.find("source", src=True) or soup.find("video", src=True)
-            if source:
-                return self.playerContent(flag, urllib.parse.urljoin(self.host, source["src"]), vipFlags)
-
-            iframe = soup.find("iframe", src=True)
-            if iframe:
-                return {
-                    "parse": 1,
-                    "url": urllib.parse.urljoin(self.host, iframe["src"]),
-                    "header": self.headers,
-                }
 
         return {"parse": 1, "url": url, "header": self.headers}
 
