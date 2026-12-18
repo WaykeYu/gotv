@@ -266,6 +266,10 @@ class Spider(Spider):
 
     def homeContent(self, filter):
         result = {"class": [], "filters": {}, "list": []}
+        blocked_keywords = (
+            "成人", "18+", "色情", "情色", "倫理", "寫真",
+            "sex", "porn", "xxx", "nsfw", "adult",
+        )
         try:
             _, soup = self._get_html_and_soup(self.home_url)
             nav_ul = soup.select_one("ul#main_header")
@@ -279,9 +283,13 @@ class Spider(Spider):
                     href = (a.get("href") or "").strip()
                     if not href or name in ("首頁", "Home"):
                         continue
+                    full_url = urljoin(self.host, href)
+                    lower_check = f"{name} {full_url}".lower()
+                    if any(kw in lower_check for kw in blocked_keywords):
+                        continue
                     if self._is_valid_cat_url(href):
                         result["class"].append({
-                            "type_id": urljoin(self.host, href),
+                            "type_id": full_url,
                             "type_name": name,
                         })
 
