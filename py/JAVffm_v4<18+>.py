@@ -141,9 +141,6 @@ class Spider(BaseSpider):
         self.session = requests.Session()
         self.session.headers.update(self.headers)
 
-        # extend 支援：
-        # 1. 直接傳 base url 字串（如代理/轉發網址）
-        # 2. JSON 字串：{"base_url": "...", "cookie": "...", "proxy": "..."}
         ext = self._normalize_ext(extend)
         base_url = ext.get("base_url") or (
             extend.strip() if isinstance(extend, str) and extend.strip().startswith("http") else ""
