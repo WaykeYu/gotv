@@ -19,7 +19,10 @@ class Spider(Spider):
     VALID_FILTER_KEYS = ("genres", "region", "dtyear", "orderby")
     QUERY_KEYS = ("genres", "region", "dtyear", "cats", "orderby", "tvtype")
     MEDIA_EXT_RE = re.compile(r"\.(m3u8|mp4|flv|mkv)(\?|$)", re.IGNORECASE)
-    VIDEOURLS_RE = re.compile(r"videourls\s*:\s*(\[\s*\{.*?\}\s*\])", re.DOTALL)
+    VIDEOURLS_PATTERNS = (
+        re.compile(r"videourls\s*[:=]\s*(\[[\s\S]*?\])\s*[;,]", re.DOTALL),
+        re.compile(r"videourls\s*[:=]\s*(\[\s*\{[\s\S]*?\}\s*\])", re.DOTALL),
+    )
     TITLE_RE = re.compile(r'title\s*:\s*"([^"]+)"')
     PRVIMG_RE = re.compile(r"prvimg\s*:\s*['\"]([^'\"]+)['\"]")
 
@@ -208,7 +211,7 @@ class Spider(Spider):
 
     @staticmethod
     def _decode_mvffm_url(raw_str):
-        """還原 videourls 中的 url（Base64 + URL decode，含 padding 容錯）"""
+        """還原 videourls 中的 url（Base64 + URL decode，含 padding 與 URL-safe 容錯）"""
         if not raw_str:
             return ""
         s = str(raw_str).strip()
@@ -222,18 +225,19 @@ class Spider(Spider):
         return unquote(s).strip()
 
     def _extract_videourls_from_html(self, html_text):
-        """從詳情頁內嵌 script 擷取 videourls 陣列"""
-        m = self.VIDEOURLS_RE.search(html_text)
-        if not m:
-            return []
-        raw_arr = m.group(1)
-        for candidate in (raw_arr, re.sub(r",\s*([\]}])", r"\1", raw_arr)):
-            try:
-                data = json.loads(candidate)
-                if isinstance(data, list):
-                    return data
-            except Exception:
+        """從詳情頁內嵌 script 擷取 videourls（支援物件陣列或巢狀陣列）"""
+        for pat in self.VIDEOURLS_PATTERNS:
+            m = pat.search(html_text)
+            if not m:
                 continue
+            raw = m.group(1).strip()
+            for candidate in (raw, re.sub(r",\s*([\]}])", r"\1", raw)):
+                try:
+                    data = json.loads(candidate)
+                    if isinstance(data, list) and data:
+                        return data
+                except Exception:
+                    continue
         return []
 
     @staticmethod
@@ -263,6 +267,148 @@ class Spider(Spider):
             return tid, self._parse_filters_from_soup(cat_soup) or fallback
         except Exception:
             return tid, fallback
+
+    def _parse_series_tabs_and_counts(self, soup):
+        """解析 idTabs 線路名稱與 div.sourcelist 集數標籤"""
+        line_names = {}
+        ep_labels_by_source = {}
+
+        tab_links = soup.select("div.single_tabs ul.smenu.idTabs li a")
+        if tab_links:
+            for idx, a in enumerate(tab_links):
+                font_el = a.find("font")
+                tag_text = font_el.get_text(strip=True) if font_el else ""
+                if font_el:
+                    font_el.decompose()
+                base_title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+                if not base_title:
+                    base_title = f"片源 {idx + 1}"
+                line_names[idx] = f"{base_title} ({tag_text})" if tag_text else base_title
+        else:
+            for li in soup.select("ul#playeroptionsul li.dooplay_player_option"):
+                idx_attr = li.get("data-idx")
+                if idx_attr is not None and str(idx_attr).isdigit():
+                    idx_num = int(idx_attr)
+                    t_el = li.select_one("span.title")
+                    r_el = li.select_one("span.tuijian")
+                    base_title = t_el.get_text(strip=True) if t_el else f"線路{idx_num + 1}"
+                    tag_text = r_el.get_text(strip=True) if r_el else ""
+                    line_names[idx_num] = f"{base_title} ({tag_text})" if tag_text else base_title
+
+        for idx, sl in enumerate(soup.select("div.jujilist div.sourcelist")):
+            ep_labels_by_source[idx] = [
+                a.get_text(strip=True) or f"第{i + 1}集"
+                for i, a in enumerate(sl.select("div.jujiepisodios a"))
+            ]
+
+        return line_names, ep_labels_by_source
+
+    def _build_grouped_episodes(self, html_text, soup, vod_url):
+        """依 videourls（物件陣列或二維陣列）與 DOM 結構組裝線路/集數"""
+        line_names, ep_labels_by_source = self._parse_series_tabs_and_counts(soup)
+        grouped_episodes = defaultdict(list)
+        v_items = self._extract_videourls_from_html(html_text)
+
+        # Case A：二維陣列 videourls[source_idx][ep_idx]
+        if v_items and all(isinstance(row, list) for row in v_items):
+            for src_idx, ep_list in enumerate(v_items):
+                label = line_names.get(src_idx, f"片源 {src_idx + 1}")
+                dom_labels = ep_labels_by_source.get(src_idx, [])
+                for ep_idx, raw_item in enumerate(ep_list):
+                    raw_url = raw_item.get("url", "") if isinstance(raw_item, dict) else raw_item
+                    real_url = self._decode_mvffm_url(raw_url)
+                    if not real_url:
+                        continue
+                    ep_label = (
+                        dom_labels[ep_idx]
+                        if ep_idx < len(dom_labels)
+                        else (f"第{ep_idx + 1}集" if len(ep_list) > 1 else "正片")
+                    )
+                    grouped_episodes[label].append(f"{ep_label}${real_url}")
+            if grouped_episodes:
+                return grouped_episodes
+
+        # Case B：物件陣列 videourls = [{"source": ..., "ep": ..., "url": ...}, ...]
+        for idx, item in enumerate(v_items):
+            if not isinstance(item, dict):
+                continue
+            try:
+                src_idx_int = int(item.get("source", idx))
+            except Exception:
+                src_idx_int = idx
+
+            real_url = self._decode_mvffm_url(item.get("url", ""))
+            if not real_url:
+                continue
+
+            qname = (item.get("qname") or "").strip()
+            label = (
+                line_names.get(src_idx_int)
+                or (f"{qname}源{src_idx_int + 1}" if qname else f"片源 {src_idx_int + 1}")
+            )
+
+            ep_raw = item.get("ep", 0)
+            try:
+                ep_num = int(ep_raw)
+            except Exception:
+                ep_num = 0
+
+            dom_labels = ep_labels_by_source.get(src_idx_int, [])
+            if 0 <= ep_num < len(dom_labels):
+                ep_label = dom_labels[ep_num]
+            else:
+                ep_label = f"第{ep_num + 1}集" if ep_num > 0 else "正片"
+            grouped_episodes[label].append(f"{ep_label}${real_url}")
+
+        if grouped_episodes:
+            return grouped_episodes
+
+        # Case C：DOM 集數 fallback（ul.episodios / div.episodes / data-* / iframe）
+        for sel in ("ul.episodios li", "div.episodes ul li"):
+            items = soup.select(sel)
+            if not items:
+                continue
+            for idx, el in enumerate(items):
+                link = el.find("a", href=True)
+                href = urljoin(self.host, link["href"].strip()) if link else ""
+                data_post = el.get("data-post") or (link.get("data-post") if link else "")
+                data_nume = el.get("data-nume") or (link.get("data-nume") if link else "")
+                data_type = el.get("data-type") or (link.get("data-type") if link else "")
+
+                title_el = el.select_one(".episodiotitle a, .title, span.title") or link or el
+                ep_name = re.sub(r"\s+", " ", title_el.get_text(" ", strip=True)).strip() or f"第{idx + 1}集"
+
+                if data_post and data_nume:
+                    play_token = f"ajax::{data_post}::{data_nume}::{data_type or 'tv'}"
+                elif href and href != vod_url:
+                    play_token = href
+                else:
+                    continue
+                grouped_episodes["MVFFM劇集"].append(f"{ep_name}${play_token}")
+            if grouped_episodes:
+                return grouped_episodes
+
+        # Case D：有線路與集數標籤但無靜態 URL，改用頁內占位符交由嗅探/解析
+        if line_names and ep_labels_by_source:
+            for src_idx, ep_labels in ep_labels_by_source.items():
+                label = line_names.get(src_idx, f"片源 {src_idx + 1}")
+                for ep_idx, ep_name in enumerate(ep_labels):
+                    grouped_episodes[label].append(f"{ep_name}${vod_url}#src={src_idx}&ep={ep_idx}")
+            if grouped_episodes:
+                return grouped_episodes
+
+        # Case E：iframe fallback
+        iframes = []
+        for idx, iframe in enumerate(soup.select("div#playcontainer iframe[src], div.pframe iframe[src], iframe[src]")):
+            src = (iframe.get("src") or "").strip()
+            if not src or src.startswith("about:blank"):
+                continue
+            full_src = urljoin(self.host, src)
+            if full_src not in iframes:
+                iframes.append(full_src)
+                grouped_episodes["MVFFM內嵌"].append(f"第{idx + 1}集${full_src}")
+
+        return grouped_episodes
 
     def homeContent(self, filter):
         result = {"class": [], "filters": {}, "list": []}
@@ -382,47 +528,8 @@ class Spider(Spider):
                 elif "別名" in label:
                     content_parts.append(f"別名：{val}")
 
-            # 4. 線路名稱對應表
-            line_names = {}
-            for li in soup.select("ul#playeroptionsul li.dooplay_player_option"):
-                idx_attr = li.get("data-idx")
-                if idx_attr is None or not str(idx_attr).isdigit():
-                    continue
-                idx_num = int(idx_attr)
-                t_el = li.select_one("span.title")
-                r_el = li.select_one("span.tuijian")
-                base_title = t_el.get_text(strip=True) if t_el else f"線路{idx_num + 1}"
-                tag_text = r_el.get_text(strip=True) if r_el else ""
-                line_names[idx_num] = f"{base_title} ({tag_text})" if tag_text else base_title
-
-            # 5. 解析 videourls（依線路分組，避免同名線路被拆成多組）
-            grouped_episodes = defaultdict(list)
-            for idx, item in enumerate(self._extract_videourls_from_html(html_text)):
-                if not isinstance(item, dict):
-                    continue
-                try:
-                    src_idx_int = int(item.get("source", idx))
-                except Exception:
-                    src_idx_int = idx
-
-                real_url = self._decode_mvffm_url(item.get("url", ""))
-                if not real_url:
-                    continue
-
-                qname = (item.get("qname") or "").strip()
-                label = (
-                    line_names.get(src_idx_int)
-                    or (f"{qname}源{src_idx_int + 1}" if qname else f"片源{src_idx_int + 1}")
-                )
-
-                ep_raw = item.get("ep", 0)
-                try:
-                    ep_num = int(ep_raw)
-                except Exception:
-                    ep_num = 0
-                ep_label = f"第{ep_num + 1}集" if ep_num > 0 else "正片"
-                grouped_episodes[label].append(f"{ep_label}${real_url}")
-
+            # 4 & 5. 線路與集數解析
+            grouped_episodes = self._build_grouped_episodes(html_text, soup, vod_url)
             if grouped_episodes:
                 play_from_list = list(grouped_episodes.keys())
                 play_url_list = ["#".join(eps) for eps in grouped_episodes.values()]
@@ -464,12 +571,39 @@ class Spider(Spider):
         return {"list": videos, "page": page}
 
     def playerContent(self, flag, id, vipFlags):
-        play_url = self._decode_mvffm_url(id) if id else ""
         headers = {
             "Referer": self.host,
             "Origin": self.host,
             "User-Agent": self.headers["User-Agent"],
         }
+
+        if isinstance(id, str) and id.startswith("ajax::"):
+            _, post_id, nume, dtype = (id.split("::") + ["", "", "", ""])[:4]
+            try:
+                resp = self.session.post(
+                    f"{self.host}/wp-admin/admin-ajax.php",
+                    data={
+                        "action": "doo_player_ajax",
+                        "post": post_id,
+                        "nume": nume,
+                        "type": dtype,
+                    },
+                    headers={**headers, "X-Requested-With": "XMLHttpRequest"},
+                    timeout=12,
+                )
+                data = resp.json()
+                embed_url = data.get("embed_url") or ""
+                if embed_url:
+                    return {
+                        "parse": 1,
+                        "playUrl": "",
+                        "url": embed_url,
+                        "header": json.dumps(headers),
+                    }
+            except Exception as e:
+                print(f"[mvffm ajax player error]: {e}")
+
+        play_url = self._decode_mvffm_url(id) if id else ""
         is_direct = bool(play_url and self.MEDIA_EXT_RE.search(play_url))
         return {
             "parse": 0 if is_direct else 1,
