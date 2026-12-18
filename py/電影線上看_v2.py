@@ -399,12 +399,15 @@ class Spider(Spider):
             v_matrix, vue_tables = self._extract_vue_player_data(html_text)
             play_from_list = []
             play_url_list = []
+            seen_labels = {}
 
             for line_idx, ep_list in enumerate(v_matrix):
                 if not isinstance(ep_list, list):
                     continue
 
                 ep_entries = []
+                is_single_ep = len(ep_list) == 1
+
                 for ep_idx, item in enumerate(ep_list):
                     if not isinstance(item, dict):
                         continue
@@ -414,7 +417,11 @@ class Spider(Spider):
                         continue
 
                     raw_name = str(item.get("name") or "").strip()
-                    if raw_name.isdigit():
+                    qname = str(item.get("qname") or "").strip()
+
+                    if is_single_ep and (not raw_name or raw_name in ("1", "01", "正片")):
+                        ep_label = qname or "正片"
+                    elif raw_name.isdigit():
                         ep_label = f"第{raw_name}集"
                     elif raw_name:
                         ep_label = raw_name
@@ -428,13 +435,25 @@ class Spider(Spider):
                 if not ep_entries:
                     continue
 
+                # 線路名稱優先順序：Vue tables > DOM line_names > 線路 N (qname) > 片源 N
+                first_qname = (
+                    str(ep_list[0].get("qname") or "").strip()
+                    if isinstance(ep_list[0], dict)
+                    else ""
+                )
                 if line_idx < len(vue_tables) and vue_tables[line_idx]:
                     line_label = vue_tables[line_idx]
                 elif line_idx in line_names:
                     line_label = line_names[line_idx]
+                elif first_qname:
+                    line_label = f"線路 {line_idx + 1} ({first_qname})"
                 else:
-                    qname = (ep_list[0].get("qname") or "").strip() if isinstance(ep_list[0], dict) else ""
-                    line_label = f"{qname}源{line_idx + 1}" if qname else f"片源 {line_idx + 1}"
+                    line_label = f"片源 {line_idx + 1}"
+
+                count = seen_labels.get(line_label, 0) + 1
+                seen_labels[line_label] = count
+                if count > 1:
+                    line_label = f"{line_label} #{count}"
 
                 play_from_list.append(line_label)
                 play_url_list.append("#".join(ep_entries))
