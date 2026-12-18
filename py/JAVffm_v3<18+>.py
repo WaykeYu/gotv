@@ -136,14 +136,18 @@ class Spider(BaseSpider):
             "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
         }
         self.proxies = None
+        self._cache = {}
+        self._cache_ttl = 120
         self.session = requests.Session()
         self.session.headers.update(self.headers)
 
         # extend 支援：
-        # 1. 直接傳 base url 字串（如 https://www.javffm.com 或代理網址）
-        # 2. 傳 JSON 字串：{"base_url": "...", "cookie": "...", "proxy": "..."}
+        # 1. 直接傳 base url 字串（如代理/轉發網址）
+        # 2. JSON 字串：{"base_url": "...", "cookie": "...", "proxy": "..."}
         ext = self._normalize_ext(extend)
-        base_url = ext.get("base_url") or (extend.strip() if isinstance(extend, str) and extend.strip().startswith("http") else "")
+        base_url = ext.get("base_url") or (
+            extend.strip() if isinstance(extend, str) and extend.strip().startswith("http") else ""
+        )
         if base_url:
             self.BASE_URL = base_url.rstrip("/")
             self.DRAMA_URL = f"{self.BASE_URL}/drama/"
@@ -189,7 +193,12 @@ class Spider(BaseSpider):
         )
         return any(m in text for m in markers)
 
-    def _fetch_text(self, url, referer=None, timeout=15, retries=2):
+    def _fetch_text(self, url, referer=None, timeout=6, retries=1):
+        now = time.time()
+        cached = self._cache.get(url)
+        if cached and (now - cached[0]) < self._cache_ttl:
+            return cached[1]
+
         hdrs = {
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Upgrade-Insecure-Requests": "1",
@@ -209,15 +218,16 @@ class Spider(BaseSpider):
                 resp.encoding = resp.apparent_encoding or "utf-8"
                 text = resp.text or ""
                 if resp.status_code == 200 and not self._is_cf_challenge(text):
+                    self._cache[url] = (now, text)
                     return text
-                if resp.status_code in (403, 429, 503) and attempt < retries:
-                    time.sleep(0.6 * (attempt + 1))
+                if self._is_cf_challenge(text) or resp.status_code in (403, 404):
+                    return ""
+                if resp.status_code in (429, 502, 503, 504) and attempt < retries:
                     continue
                 return ""
             except Exception:
                 if attempt >= retries:
                     return ""
-                time.sleep(0.4 * (attempt + 1))
         return ""
 
     def _build_list_urls(self, tid="", pg="1", ext=None):
@@ -240,7 +250,6 @@ class Spider(BaseSpider):
         if tvtype:
             tv_base = f"{self.BASE_URL}/tvtype/{tvtype}/"
             tv_url = tv_base if page == 1 else f"{tv_base}page/{page}/"
-            urls.append(f"{tv_url}?{urlencode({'dtyear': year, 'orderby': order})}" if (year or order) else tv_url)
             urls.append(tv_url)
 
         dedup = []
@@ -418,7 +427,7 @@ class Spider(BaseSpider):
             if ".m3u8" in frame_url.lower():
                 add_source(f"HLS線路{idx}", frame_url)
                 continue
-            frame_html = self._fetch_text(frame_url, referer=vod_url, timeout=10, retries=1)
+            frame_html = self._fetch_text(frame_url, referer=vod_url, timeout=6, retries=0)
             m3u8_list = self._extract_m3u8_candidates(frame_html, frame_url)
             if m3u8_list:
                 for j, m3u8 in enumerate(m3u8_list, start=1):
@@ -436,16 +445,19 @@ class Spider(BaseSpider):
         return {"class": self.TVTYPE_CLASSES, "filters": filters}
 
     def homeVideoContent(self):
-        for url in self._build_list_urls(tid="", pg="1"):
-            videos = self._parse_cards_html(self._fetch_text(url))
+        for url in self._build_list_urls(tid="", pg="1")[:2]:
+            html = self._fetch_text(url, referer=self.DRAMA_URL, timeout=6, retries=1)
+            videos = self._parse_cards_html(html)
             if videos:
                 return {"list": videos[:24]}
         return {"list": []}
 
     def categoryContent(self, tid, pg, filter, extend):
         videos = []
-        for url in self._build_list_urls(tid=tid, pg=pg, ext=extend):
-            html = self._fetch_text(url, referer=self.DRAMA_URL)
+        for url in self._build_list_urls(tid=tid, pg=pg, ext=extend)[:2]:
+            html = self._fetch_text(url, referer=self.DRAMA_URL, timeout=6, retries=1)
+            if not html:
+                continue
             videos = self._parse_cards_html(html)
             if videos:
                 break
@@ -460,7 +472,7 @@ class Spider(BaseSpider):
 
     def detailContent(self, array):
         vod_url = array[0]
-        html = self._fetch_text(vod_url, referer=self.DRAMA_URL)
+        html = self._fetch_text(vod_url, referer=self.DRAMA_URL, timeout=8, retries=1)
 
         if BeautifulSoup is not None:
             soup = BeautifulSoup(html, "html.parser")
@@ -506,7 +518,8 @@ class Spider(BaseSpider):
         page = max(1, int(pg or 1))
         base = self.BASE_URL if page == 1 else f"{self.BASE_URL}/page/{page}/"
         url = f"{base}?{urlencode({'s': key})}"
-        return {"list": self._parse_cards_html(self._fetch_text(url)), "page": page}
+        html = self._fetch_text(url, referer=self.DRAMA_URL, timeout=6, retries=1)
+        return {"list": self._parse_cards_html(html), "page": page}
 
     def playerContent(self, flag, id, vipFlags):
         play_url = (id or "").strip()
@@ -514,7 +527,7 @@ class Spider(BaseSpider):
         parse = 0 if is_direct else 1
 
         if not is_direct and play_url.startswith("http"):
-            html = self._fetch_text(play_url, referer=self.DRAMA_URL, timeout=12, retries=1)
+            html = self._fetch_text(play_url, referer=self.DRAMA_URL, timeout=8, retries=0)
             m3u8s = self._extract_m3u8_candidates(html, play_url)
             if m3u8s:
                 play_url = m3u8s[0]
