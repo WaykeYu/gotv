@@ -227,6 +227,49 @@ class Spider(BaseSpider):
                     return ""
         return ""
 
+    def _post_json(self, url, data, referer=None, timeout=8):
+        hdrs = {
+            "Accept": "application/json, text/javascript, */*; q=0.01",
+            "X-Requested-With": "XMLHttpRequest",
+        }
+        if referer:
+            hdrs["Referer"] = referer
+        try:
+            resp = self.session.post(
+                url,
+                data=data,
+                headers=hdrs,
+                proxies=self.proxies,
+                timeout=timeout,
+                allow_redirects=True,
+            )
+            resp.encoding = resp.apparent_encoding or "utf-8"
+            text = (resp.text or "").strip()
+            if resp.status_code != 200 or self._is_cf_challenge(text):
+                return None
+            return json.loads(text)
+        except Exception:
+            return None
+
+    def _parse_dt_ajax_config(self, html):
+        cfg = {
+            "url": urljoin(self.BASE_URL, "/wp-admin/admin-ajax.php"),
+            "url_api": "",
+            "play_method": "",
+        }
+        m_url = re.search(r'["\']?url["\']?\s*:\s*["\']([^"\']+)["\']', html)
+        if m_url and "admin-ajax.php" in m_url.group(1):
+            cfg["url"] = urljoin(self.BASE_URL, m_url.group(1).replace("\\/", "/"))
+
+        m_api = re.search(r'["\']?url_api["\']?\s*:\s*["\']([^"\']+)["\']', html)
+        if m_api:
+            cfg["url_api"] = urljoin(self.BASE_URL, m_api.group(1).replace("\\/", "/"))
+
+        m_method = re.search(r'["\']?play_method["\']?\s*:\s*["\']([^"\']+)["\']', html)
+        if m_method:
+            cfg["play_method"] = m_method.group(1).strip()
+        return cfg
+
     def _format_query(self, pairs):
         parts = []
         for k, v in pairs:
@@ -389,6 +432,25 @@ class Spider(BaseSpider):
         found.sort(key=lambda u: (0 if ("1080" in u or "2000k" in u) else 1, u))
         return found
 
+    def _collect_dooplay_options(self, vod_url, html, soup=None):
+        options = []
+        if soup is None or BeautifulSoup is None:
+            return options
+        for li in soup.select("li.dooplay_player_option"):
+            post = (li.get("data-post") or "").strip()
+            nume = (li.get("data-nume") or "").strip()
+            ptype = (li.get("data-type") or "").strip()
+            label = li.get_text(" ", strip=True) or f"線路{nume or len(options) + 1}"
+            if post and nume:
+                payload = json.dumps({
+                    "vod_url": vod_url,
+                    "post": post,
+                    "nume": nume,
+                    "type": ptype,
+                }, ensure_ascii=False)
+                options.append(f"{label}${payload}")
+        return options
+
     def _collect_sources(self, vod_url, html, soup=None):
         sources = []
         seen_urls = set()
@@ -398,10 +460,16 @@ class Spider(BaseSpider):
                 seen_urls.add(url)
                 sources.append(f"{label}${url}")
 
+        # 0. DooPlay AJAX 播放器選項優先
+        for opt in self._collect_dooplay_options(vod_url, html, soup=soup):
+            sources.append(opt)
+
+        # 1. 頁面內直接出現的 m3u8
         for idx, m3u8 in enumerate(self._extract_m3u8_candidates(html, vod_url), start=1):
             label = "1080P直連" if ("1080" in m3u8 or "2000k" in m3u8) else f"M3U8線路{idx}"
             add_source(label, m3u8)
 
+        # 2. iframe / video / source
         iframe_urls = []
         if soup is not None:
             for iframe in soup.select("iframe"):
@@ -486,7 +554,7 @@ class Spider(BaseSpider):
             remarks = " / ".join(x for x in (meta["updated"], f"{rating}分" if rating else "") if x)
             desc_el = single.select_one(".wp-content p")
             content = desc_el.get_text(" ", strip=True) if desc_el else title
-            sources = self._collect_sources(vod_url, html, soup=single)
+            sources = self._collect_sources(vod_url, html, soup=soup)
         else:
             title_m = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.S | re.I)
             title = re.sub(r"<[^>]+>", "", title_m.group(1)).strip() if title_m else vod_url
@@ -521,12 +589,73 @@ class Spider(BaseSpider):
         html = self._fetch_text(url, referer=self.DRAMA_URL, timeout=6, retries=1)
         return {"list": self._parse_cards_html(html), "page": page}
 
-    def playerContent(self, flag, id, vipFlags):
-        play_url = (id or "").strip()
-        is_direct = bool(re.search(r"\.(m3u8|mp4)(\?|$)", play_url, re.I))
-        parse = 0 if is_direct else 1
+    def _resolve_ajax_embed(self, payload_obj):
+        vod_url = payload_obj.get("vod_url") or self.DRAMA_URL
+        post = payload_obj.get("post")
+        nume = payload_obj.get("nume")
+        ptype = payload_obj.get("type")
 
-        if not is_direct and play_url.startswith("http"):
+        page_html = self._fetch_text(vod_url, referer=self.DRAMA_URL, timeout=8, retries=0)
+        cfg = self._parse_dt_ajax_config(page_html)
+
+        data = None
+        if cfg.get("play_method") == "wp_json" and cfg.get("url_api"):
+            api_url = f"{cfg['url_api']}{post}?type={ptype}&source={nume}"
+            raw = self._fetch_text(api_url, referer=vod_url, timeout=8, retries=0)
+            try:
+                data = json.loads(raw) if raw else None
+            except Exception:
+                data = None
+        else:
+            data = self._post_json(
+                cfg["url"],
+                data={
+                    "action": "doo_player_ajax",
+                    "post": post,
+                    "nume": nume,
+                    "type": ptype,
+                },
+                referer=vod_url,
+            )
+
+        if not isinstance(data, dict):
+            return vod_url, 1
+
+        embed_url = (data.get("embed_url") or "").strip()
+        if data.get("type") == "dtshcode" and embed_url:
+            m_src = re.search(r'src=["\']([^"\']+)["\']', embed_url, re.I)
+            if m_src:
+                embed_url = urljoin(vod_url, m_src.group(1))
+            m3u8s = self._extract_m3u8_candidates(embed_url, vod_url)
+            if m3u8s:
+                return m3u8s[0], 0
+            return embed_url or vod_url, 1
+
+        if embed_url:
+            embed_url = urljoin(vod_url, embed_url)
+            if re.search(r"\.(m3u8|mp4)(\?|$)", embed_url, re.I):
+                return embed_url, 0
+            frame_html = self._fetch_text(embed_url, referer=vod_url, timeout=8, retries=0)
+            m3u8s = self._extract_m3u8_candidates(frame_html, embed_url)
+            if m3u8s:
+                return m3u8s[0], 0
+            return embed_url, 1
+
+        return vod_url, 1
+
+    def playerContent(self, flag, id, vipFlags):
+        raw_id = (id or "").strip()
+        play_url = raw_id
+        parse = 0 if re.search(r"\.(m3u8|mp4)(\?|$)", raw_id, re.I) else 1
+
+        if raw_id.startswith("{"):
+            try:
+                obj = json.loads(raw_id)
+                if isinstance(obj, dict):
+                    play_url, parse = self._resolve_ajax_embed(obj)
+            except Exception:
+                pass
+        elif parse == 1 and play_url.startswith("http"):
             html = self._fetch_text(play_url, referer=self.DRAMA_URL, timeout=8, retries=0)
             m3u8s = self._extract_m3u8_candidates(html, play_url)
             if m3u8s:
