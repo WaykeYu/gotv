@@ -217,7 +217,7 @@ class Spider(Spider):
             return unquote(str(raw_str)).strip()
 
     def _extract_videourls_from_html(self, html_text):
-        """從詳情頁內嵌 script 擷取 videourls 陣列"""
+        """從詳情頁內嵌 script 擷取舊版一維 videourls 陣列"""
         m = re.search(r"videourls\s*:\s*(\[\s*\{.*?\}\s*\])", html_text, re.DOTALL)
         if not m:
             return []
@@ -230,6 +230,39 @@ class Spider(Spider):
                 return json.loads(cleaned)
             except Exception:
                 return []
+
+    def _extract_vue_player_data(self, html_text):
+        """從 Vue data() 擷取二維 videourls 與 tables（含舊版一維相容）"""
+        tables = []
+        m_tables = re.search(r"tables\s*:\s*(\[[\s\S]*?\])\s*,\s*tbcur\b", html_text)
+        if m_tables:
+            raw_tables = re.sub(r",\s*([\]}])", r"\1", m_tables.group(1))
+            try:
+                parsed_tables = json.loads(raw_tables)
+                for item in parsed_tables:
+                    ht = item.get("ht", "") if isinstance(item, dict) else str(item)
+                    clean_name = BeautifulSoup(ht, "html.parser").get_text(" ", strip=True)
+                    clean_name = re.sub(r"\s+", " ", clean_name).strip()
+                    tables.append(clean_name)
+            except Exception:
+                tables = []
+
+        v_matrix = []
+        m_videos = re.search(r"videourls\s*:\s*(\[\s*\[[\s\S]*?\]\s*\])", html_text)
+        if m_videos:
+            raw_matrix = re.sub(r",\s*([\]}])", r"\1", m_videos.group(1))
+            try:
+                parsed_matrix = json.loads(raw_matrix)
+                if isinstance(parsed_matrix, list):
+                    v_matrix = parsed_matrix
+            except Exception:
+                v_matrix = []
+
+        if v_matrix:
+            return v_matrix, tables
+
+        legacy_items = self._extract_videourls_from_html(html_text)
+        return ([legacy_items] if legacy_items else []), tables
 
     def homeContent(self, filter):
         result = {"class": [], "filters": {}, "list": []}
@@ -350,7 +383,7 @@ class Spider(Spider):
                 elif "別名" in label and val:
                     content_parts.append(f"別名：{val}")
 
-            # 4. 線路名稱對應表
+            # 4. 線路名稱對應表（DOM 兜底）
             line_names = {}
             for li in soup.select("ul#playeroptionsul li.dooplay_player_option"):
                 idx_attr = li.get("data-idx")
@@ -362,28 +395,49 @@ class Spider(Spider):
                     tag_text = r_el.get_text(strip=True) if r_el else ""
                     line_names[idx_num] = f"{base_title} ({tag_text})" if tag_text else base_title
 
-            # 5. 解析 videourls
-            v_items = self._extract_videourls_from_html(html_text)
+            # 5. 解析 Vue 二維 videourls 與 tables（同線路多集以 # 合併，不同線路以 $$$ 分隔）
+            v_matrix, vue_tables = self._extract_vue_player_data(html_text)
             play_from_list = []
             play_url_list = []
 
-            for idx, item in enumerate(v_items):
-                src_idx = item.get("source", idx)
-                try:
-                    src_idx_int = int(src_idx)
-                except Exception:
-                    src_idx_int = idx
-
-                real_url = self._decode_mvffm_url(item.get("url", ""))
-                if not real_url:
+            for line_idx, ep_list in enumerate(v_matrix):
+                if not isinstance(ep_list, list):
                     continue
 
-                qname = (item.get("qname") or "").strip()
-                label = line_names.get(src_idx_int) or (f"{qname}源{src_idx_int + 1}" if qname else f"片源{src_idx_int + 1}")
-                ep_label = f"第{int(item['ep']) + 1}集" if str(item.get("ep", "0")).isdigit() and int(item.get("ep", 0)) > 0 else "正片"
+                ep_entries = []
+                for ep_idx, item in enumerate(ep_list):
+                    if not isinstance(item, dict):
+                        continue
 
-                play_from_list.append(label)
-                play_url_list.append(f"{ep_label}${real_url}")
+                    real_url = self._decode_mvffm_url(item.get("url", ""))
+                    if not real_url:
+                        continue
+
+                    raw_name = str(item.get("name") or "").strip()
+                    if raw_name.isdigit():
+                        ep_label = f"第{raw_name}集"
+                    elif raw_name:
+                        ep_label = raw_name
+                    elif str(item.get("ep", "")).isdigit():
+                        ep_label = f"第{int(item['ep']) + 1}集"
+                    else:
+                        ep_label = f"第{ep_idx + 1:02d}集"
+
+                    ep_entries.append(f"{ep_label}${real_url}")
+
+                if not ep_entries:
+                    continue
+
+                if line_idx < len(vue_tables) and vue_tables[line_idx]:
+                    line_label = vue_tables[line_idx]
+                elif line_idx in line_names:
+                    line_label = line_names[line_idx]
+                else:
+                    qname = (ep_list[0].get("qname") or "").strip() if isinstance(ep_list[0], dict) else ""
+                    line_label = f"{qname}源{line_idx + 1}" if qname else f"片源 {line_idx + 1}"
+
+                play_from_list.append(line_label)
+                play_url_list.append("#".join(ep_entries))
 
             if not play_from_list:
                 play_from_list.append("MVFFM")
