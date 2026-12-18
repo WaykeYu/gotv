@@ -1,519 +1,328 @@
 # coding=utf-8
-#!/usr/bin/python
-import sys
 import re
 import json
-import base64
-from urllib.parse import urljoin, quote, unquote, urlparse, parse_qsl
+from html import unescape
+from urllib.parse import urljoin, urlparse, quote
 import requests
-from bs4 import BeautifulSoup
-
-sys.path.append('..')
 from base.spider import Spider
 
 
 class Spider(Spider):
-    def __init__(self):
-        super(Spider, self).__init__()
-        self.host = "https://www.mvffm.net"
-        self.home_url = "https://www.mvffm.net/home/"
+    def getName(self):
+        return "JavFFM"
+
+    def init(self, extend=""):
+        super().init(extend)
+        self.site_url = "https://www.javffm.com"
         self.headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/124.0.0.0 Safari/537.36"
+                "Chrome/128.0.0.0 Safari/537.36"
             ),
-            "Referer": self.home_url,
+            "Referer": f"{self.site_url}/",
+            "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
         }
+        self.session = requests.Session()
+        self.session.headers.update(self.headers)
 
-    def init(self, extend=""):
-        pass
+    def _origin_referer(self, url):
+        p = urlparse(url)
+        if p.scheme and p.netloc:
+            return f"{p.scheme}://{p.netloc}/"
+        return f"{self.site_url}/"
 
-    def _get_html_and_soup(self, url, referer=None):
-        headers = dict(self.headers)
-        if referer:
-            headers["Referer"] = referer
-        resp = requests.get(url, headers=headers, timeout=15)
-        resp.encoding = resp.apparent_encoding or "utf-8"
-        html_text = resp.text
-        return html_text, BeautifulSoup(html_text, "html.parser")
-
-    def _is_valid_cat_url(self, href):
-        if not href:
-            return False
-        full = urljoin(self.host, href)
-        if "infshorts.net" in full or "mvffm.com" in full or "/suggestion" in full:
-            return False
-        return "mvffm.net" in full
-
-    def _extract_filter_value(self, href, param_key):
-        if not href:
+    def _fetch(self, url, referer=None):
+        try:
+            hdrs = dict(self.headers)
+            hdrs["Referer"] = referer or self._origin_referer(url)
+            resp = self.session.get(url, headers=hdrs, timeout=12)
+            resp.encoding = resp.apparent_encoding or "utf-8"
+            return resp.text
+        except Exception:
             return ""
-        parsed = urlparse(href)
-        for k, v in parse_qsl(parsed.query, keep_blank_values=True):
-            if k == param_key:
-                return v
+
+    def _page_url(self, base_url, pg):
+        pg = int(pg)
+        if pg <= 1:
+            return base_url
+        base = base_url.rstrip("/")
+        return f"{base}/page/{pg}/"
+
+    def _clean_text(self, text):
+        text = re.sub(r"<[^>]+>", " ", text or "")
+        text = unescape(text)
+        return re.sub(r"\s+", " ", text).strip()
+
+    def _extract_post_id(self, url, html=""):
+        for pat in (
+            r'rel=["\']shortlink["\'][^>]+href=["\'][^"\']*[?&]p=(\d+)',
+            r'/drama/(\d+)/?',
+            r'id=["\']post-(\d+)["\']',
+        ):
+            m = re.search(pat, html if "shortlink" in pat or "post-" in pat else url, re.I)
+            if m:
+                return m.group(1)
         return ""
 
-    def _parse_filters_from_soup(self, soup):
-        """動態解析類型、地區、年份與排序（orderby）篩選列"""
-        field_map = [
-            ("genres", "類型"),
-            ("region", "地區"),
-            ("dtyear", "年份"),
-        ]
-        filter_list = []
-
-        # 1. genres / region / dtyear
-        for key, label in field_map:
-            ul = soup.select_one(f"ul.filter.{key}")
-            if not ul:
-                continue
-
-            values = []
-            seen_vals = set()
-            for a in ul.select("li > a"):
-                name = a.get_text(strip=True)
-                if not name:
-                    continue
-                val = self._extract_filter_value(a.get("href", ""), key)
-                if val in seen_vals:
-                    continue
-                seen_vals.add(val)
-                values.append({"n": name, "v": val})
-
-            if values:
-                filter_list.append({
-                    "key": key,
-                    "name": label,
-                    "value": values,
-                })
-
-        # 2. 排序列（ul.filter 且首個 span 包含「排序」）
-        sort_ul = None
-        for ul in soup.select("ul.filter"):
-            span = ul.find("span")
-            if span and "排序" in span.get_text(strip=True):
-                sort_ul = ul
-                break
-
-        if sort_ul:
-            sort_values = [{"n": "預設", "v": ""}]
-            seen_sort = {""}
-            for a in sort_ul.select("li > a"):
-                name = a.get_text(strip=True)
-                if not name:
-                    continue
-                val = self._extract_filter_value(a.get("href", ""), "orderby")
-                if val in seen_sort:
-                    continue
-                seen_sort.add(val)
-                sort_values.append({"n": name, "v": val})
-
-            if len(sort_values) > 1:
-                filter_list.append({
-                    "key": "orderby",
-                    "name": "排序",
-                    "value": sort_values,
-                })
-
-        return filter_list
-
-    def _parse_video_cards(self, soup, limit=None):
-        """從 div.poster 卡片結構擷取影片清單"""
-        videos = []
-        seen_ids = set()
-        cards = soup.select("div.poster")
-        if limit:
-            cards = cards[:limit]
-
-        for card in cards:
-            link = card.find("a", href=True)
-            if not link:
-                continue
-
-            vod_id = urljoin(self.host, link["href"].strip())
-            if not vod_id or vod_id in seen_ids:
-                continue
-
-            img = card.find("img")
-            vod_name = ""
-            vod_pic = ""
-            if img:
-                vod_name = (img.get("alt") or "").strip()
-                vod_pic = (img.get("data-lazy-src") or img.get("src") or "").strip()
-                if vod_pic.startswith("data:"):
-                    noscript = card.find("noscript")
-                    if noscript:
-                        ns_img = noscript.find("img")
-                        if ns_img and ns_img.get("src"):
-                            vod_pic = ns_img.get("src").strip()
-
-            if not vod_name:
-                vod_name = (link.get("title") or "").strip()
-            if not vod_name:
-                continue
-
-            remarks_parts = []
-            rating_el = card.select_one("div.rating")
-            if rating_el:
-                rating_text = rating_el.get_text(strip=True)
-                if rating_text:
-                    remarks_parts.append(rating_text)
-
-            featu_el = card.select_one("div.featu")
-            if featu_el:
-                featu_text = featu_el.get_text(strip=True)
-                if featu_text:
-                    remarks_parts.append(featu_text)
-
-            seen_ids.add(vod_id)
-            videos.append({
-                "vod_id": vod_id,
-                "vod_name": vod_name,
-                "vod_pic": urljoin(self.host, vod_pic) if vod_pic else "",
-                "vod_remarks": " | ".join(remarks_parts),
-            })
-
-        return videos
-
-    def _build_category_url(self, tid, page, ext_dict):
-        """組合分類網址、篩選與排序 query 參數及頁碼"""
-        parsed = urlparse(tid)
-        query_items = dict(parse_qsl(parsed.query, keep_blank_values=True))
-
-        for k in ("genres", "region", "dtyear", "cats", "orderby", "tvtype"):
-            query_items.setdefault(k, "")
-
-        if isinstance(ext_dict, dict):
-            for k in ("genres", "region", "dtyear", "orderby"):
-                if k in ext_dict:
-                    query_items[k] = str(ext_dict[k] or "")
-
-        base_path = parsed.path or "/"
-        if page > 1:
-            base_path = base_path.rstrip("/") + f"/page/{page}/"
-
-        parts = []
-        for k, v in query_items.items():
-            if v == "":
-                parts.append(k)
-            else:
-                parts.append(f"{quote(str(k))}={quote(str(v))}")
-
-        query_str = "&".join(parts)
-        scheme = parsed.scheme or "https"
-        netloc = parsed.netloc or "www.mvffm.net"
-        return f"{scheme}://{netloc}{base_path}" + (f"?{query_str}" if query_str else "")
-
-    def _decode_mvffm_url(self, raw_str):
-        """還原 videourls 中的 url（Base64 + URL decode）"""
-        if not raw_str:
-            return ""
-        try:
-            decoded_b64 = base64.b64decode(raw_str.strip()).decode("utf-8", errors="ignore")
-            return unquote(decoded_b64).strip()
-        except Exception:
-            return unquote(str(raw_str)).strip()
-
-    def _extract_videourls_from_html(self, html_text):
-        """從詳情頁內嵌 script 擷取舊版一維 videourls 陣列"""
-        m = re.search(r"videourls\s*:\s*(\[\s*\{.*?\}\s*\])", html_text, re.DOTALL)
-        if not m:
-            return []
-        raw_arr = m.group(1)
-        try:
-            return json.loads(raw_arr)
-        except Exception:
-            cleaned = re.sub(r",\s*([\]}])", r"\1", raw_arr)
-            try:
-                return json.loads(cleaned)
-            except Exception:
-                return []
-
-    def _extract_vue_player_data(self, html_text):
-        """從 Vue data() 擷取二維 videourls 與 tables（含舊版一維相容）"""
-        tables = []
-        m_tables = re.search(r"tables\s*:\s*(\[[\s\S]*?\])\s*,\s*tbcur\b", html_text)
-        if m_tables:
-            raw_tables = re.sub(r",\s*([\]}])", r"\1", m_tables.group(1))
-            try:
-                parsed_tables = json.loads(raw_tables)
-                for item in parsed_tables:
-                    ht = item.get("ht", "") if isinstance(item, dict) else str(item)
-                    clean_name = BeautifulSoup(ht, "html.parser").get_text(" ", strip=True)
-                    clean_name = re.sub(r"\s+", " ", clean_name).strip()
-                    tables.append(clean_name)
-            except Exception:
-                tables = []
-
-        v_matrix = []
-        m_videos = re.search(r"videourls\s*:\s*(\[\s*\[[\s\S]*?\]\s*\])", html_text)
-        if m_videos:
-            raw_matrix = re.sub(r",\s*([\]}])", r"\1", m_videos.group(1))
-            try:
-                parsed_matrix = json.loads(raw_matrix)
-                if isinstance(parsed_matrix, list):
-                    v_matrix = parsed_matrix
-            except Exception:
-                v_matrix = []
-
-        if v_matrix:
-            return v_matrix, tables
-
-        legacy_items = self._extract_videourls_from_html(html_text)
-        return ([legacy_items] if legacy_items else []), tables
-
     def homeContent(self, filter):
-        result = {"class": [], "filters": {}, "list": []}
-        try:
-            _, soup = self._get_html_and_soup(self.home_url)
-            nav_ul = soup.select_one("ul#main_header")
-
-            if nav_ul:
-                for li in nav_ul.find_all("li", recursive=False):
-                    a = li.find("a", recursive=False)
-                    if not a:
-                        continue
-                    name = a.get_text(strip=True)
-                    href = (a.get("href") or "").strip()
-                    if not href or name in ("首頁", "Home"):
-                        continue
-                    if self._is_valid_cat_url(href):
-                        result["class"].append({
-                            "type_id": urljoin(self.host, href),
-                            "type_name": name,
-                        })
-
-            default_filters = self._parse_filters_from_soup(soup)
-            for cat in result["class"]:
-                tid = cat["type_id"]
-                if "/movies/" in tid or "/drama/" in tid:
-                    try:
-                        _, cat_soup = self._get_html_and_soup(tid, referer=self.home_url)
-                        cat_filters = self._parse_filters_from_soup(cat_soup)
-                        result["filters"][tid] = cat_filters or default_filters
-                    except Exception:
-                        if default_filters:
-                            result["filters"][tid] = default_filters
-
-            result["list"] = self._parse_video_cards(soup, limit=24)
-        except Exception as e:
-            print(f"[mvffm homeContent error]: {e}")
-        return result
-
-    def homeVideoContent(self):
-        return {"list": []}
+        classes = [
+            {"type_name": "日本-無碼破解", "type_id": "https://www.javffm.com/tvtype/reducing-mosaic/"},
+            {"type_name": "日本-素人", "type_id": "https://www.javffm.com/tvtype/amateur/"},
+            {"type_name": "日本-一本道", "type_id": "https://www.javffm.com/tvtype/9/"},
+            {"type_name": "中文字幕", "type_id": "https://www.mvffm.net/category/chinese-subtitles/"},
+            {"type_name": "AI成人短劇", "type_id": "https://infshorts.net/tvtype/10/"},
+            {"type_name": "電影", "type_id": "https://www.mvffm.net/home/"},
+            {"type_name": "連續劇", "type_id": "https://www.mvffm.net/drama/"},
+            {"type_name": "韓劇TV", "type_id": "https://korffm.net/"},
+        ]
+        return {"class": classes}
 
     def categoryContent(self, tid, pg, filter, extend):
-        videos = []
-        page = int(pg) if str(pg).isdigit() else 1
-
-        ext_dict = {}
-        candidate = extend if extend else filter
-        if isinstance(candidate, dict):
-            ext_dict = candidate
-        elif isinstance(candidate, str) and candidate.strip():
-            try:
-                ext_dict = json.loads(candidate)
-            except Exception:
-                ext_dict = {}
-
-        try:
-            target_url = self._build_category_url(tid, page, ext_dict)
-            _, soup = self._get_html_and_soup(target_url, referer=self.home_url)
-            videos = self._parse_video_cards(soup)
-        except Exception as e:
-            print(f"[mvffm categoryContent error]: {e}")
-
+        pg = int(pg)
+        target_url = self._page_url(tid, pg)
+        html = self._fetch(target_url, referer=tid)
+        videos = self._parse_video_list(html, base_url=target_url)
         return {
-            "page": page,
-            "pagecount": page + 1 if videos else page,
-            "limit": 24,
-            "total": 9999,
             "list": videos,
+            "page": pg,
+            "pagecount": pg + 1 if videos else pg,
+            "limit": len(videos),
+            "total": 9999,
         }
 
-    def detailContent(self, ids):
-        vod_url = ids[0]
-        try:
-            html_text, soup = self._get_html_and_soup(vod_url, referer=self.home_url)
+    def _parse_video_list(self, html, base_url=None):
+        base_url = base_url or self.site_url
+        videos = []
+        seen = set()
+        if not html:
+            return videos
 
-            # 1. 片名
-            vod_name = ""
-            m_title = re.search(r'title\s*:\s*"([^"]+)"', html_text)
-            if m_title:
-                vod_name = m_title.group(1).strip()
-            if not vod_name:
-                title_el = soup.select_one("div.data h1, h1")
-                vod_name = title_el.get_text(strip=True) if title_el else "未知片名"
+        article_re = re.compile(
+            r'<article[^>]+class=["\'][^"\']*\bitem\b[^"\']*["\'][^>]*>(.*?)</article>',
+            re.S | re.I,
+        )
+        for m in article_re.finditer(html):
+            block = m.group(1)
+            href_m = (
+                re.search(r'<div[^>]+class=["\'][^"\']*\bdata\b[^"\']*["\'][^>]*>.*?<a[^>]+href=["\']([^"\']+)["\']', block, re.S | re.I)
+                or re.search(r'<a[^>]+href=["\']([^"\']+)["\']', block, re.S | re.I)
+            )
+            if not href_m:
+                continue
+            vod_id = urljoin(base_url, href_m.group(1).strip())
+            if vod_id in seen:
+                continue
 
-            # 2. 海報
-            vod_pic = ""
-            m_prv = re.search(r"prvimg\s*:\s*['\"]([^'\"]+)['\"]", html_text)
-            if m_prv:
-                vod_pic = urljoin(self.host, m_prv.group(1).strip())
-            if not vod_pic:
-                poster_img = soup.select_one("div.poster img") or soup.select_one("div#dt_galery img")
-                if poster_img:
-                    pic_c = (poster_img.get("data-lazy-src") or poster_img.get("src") or "").strip()
-                    if pic_c and not pic_c.startswith("data:"):
-                        vod_pic = urljoin(self.host, pic_c)
+            img_m = re.search(
+                r'<img[^>]+(?:data-src|data-original|src)=["\']([^"\']+)["\']',
+                block,
+                re.I,
+            )
+            pic_url = urljoin(base_url, img_m.group(1).strip()) if img_m else ""
 
-            # 3. 簡介、別名與評分
-            content_parts = []
-            remarks_parts = []
-            desc_el = soup.select_one("div#info div[itemprop='description'] p, div#info div.wp-content p")
-            if desc_el:
-                desc_text = desc_el.get_text(strip=True)
-                if desc_text:
-                    content_parts.append(desc_text)
+            remark_m = re.search(
+                r'<div[^>]+class=["\'][^"\']*\bupdate\b[^"\']*["\'][^>]*>(.*?)</div>',
+                block,
+                re.S | re.I,
+            )
+            remarks = self._clean_text(remark_m.group(1)) if remark_m else ""
 
-            for cf in soup.select("div#info div.custom_fields"):
-                label_el = cf.select_one("b.variante")
-                val_el = cf.select_one("span.valor")
-                if not label_el or not val_el:
-                    continue
-                label = label_el.get_text(strip=True)
-                val = val_el.get_text(" ", strip=True)
-                if "評分" in label and val:
-                    strong_el = val_el.find("strong")
-                    score = strong_el.get_text(strip=True) if strong_el else val
-                    remarks_parts.append(f"TMDB {score}")
-                elif "別名" in label and val:
-                    content_parts.append(f"別名：{val}")
+            title_m = (
+                re.search(r'<div[^>]+class=["\'][^"\']*\bdata\b[^"\']*["\'][^>]*>.*?<a[^>]*>(.*?)</a>', block, re.S | re.I)
+                or re.search(r'<img[^>]+alt=["\']([^"\']+)["\']', block, re.I)
+            )
+            title = self._clean_text(title_m.group(1)) if title_m else ""
+            if not title:
+                continue
 
-            # 4. 線路名稱對應表（DOM 兜底）
-            line_names = {}
-            for li in soup.select("ul#playeroptionsul li.dooplay_player_option"):
-                idx_attr = li.get("data-idx")
-                if idx_attr is not None and str(idx_attr).isdigit():
-                    idx_num = int(idx_attr)
-                    t_el = li.select_one("span.title")
-                    r_el = li.select_one("span.tuijian")
-                    base_title = t_el.get_text(strip=True) if t_el else f"線路{idx_num + 1}"
-                    tag_text = r_el.get_text(strip=True) if r_el else ""
-                    line_names[idx_num] = f"{base_title} ({tag_text})" if tag_text else base_title
+            seen.add(vod_id)
+            videos.append({
+                "vod_id": vod_id,
+                "vod_name": title,
+                "vod_pic": pic_url,
+                "vod_remarks": remarks,
+            })
 
-            # 5. 解析 Vue 二維 videourls 與 tables（同線路多集以 # 合併，不同線路以 $$$ 分隔）
-            v_matrix, vue_tables = self._extract_vue_player_data(html_text)
-            play_from_list = []
-            play_url_list = []
-            seen_labels = {}
+        if videos:
+            return videos
 
-            for line_idx, ep_list in enumerate(v_matrix):
-                if not isinstance(ep_list, list):
-                    continue
+        card_pattern = re.compile(
+            r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+            re.S | re.I,
+        )
+        for m in card_pattern.finditer(html):
+            href = m.group(1).strip()
+            inner = m.group(2)
+            if not href or href.startswith(("#", "javascript:")):
+                continue
+            if any(x in href for x in ("/page/", "/tag/", "/category/", "/genre/", "/tvtype/", "/login", "/search")):
+                continue
+            img_m = re.search(
+                r'(?:data-src|data-original|src)=["\']([^"\']+\.(?:jpg|jpeg|png|webp)[^"\']*)["\']',
+                inner,
+                re.I,
+            )
+            if not img_m:
+                continue
+            full_url = urljoin(base_url, href)
+            if full_url in seen:
+                continue
+            alt_m = re.search(r'alt=["\']([^"\']+)["\']', inner, re.I)
+            title = self._clean_text(alt_m.group(1) if alt_m else inner)
+            if not title:
+                continue
+            seen.add(full_url)
+            videos.append({
+                "vod_id": full_url,
+                "vod_name": title,
+                "vod_pic": urljoin(base_url, img_m.group(1).strip()),
+                "vod_remarks": "",
+            })
+        return videos
 
-                ep_entries = []
-                is_single_ep = len(ep_list) == 1
+    def _extract_dbl(self, html, label):
+        m = re.search(
+            rf'<div[^>]+class=["\'][^"\']*\bdbl\b[^"\']*["\'][^>]*>\s*{re.escape(label)}[：:]\s*(.*?)</div>',
+            html,
+            re.S | re.I,
+        )
+        return self._clean_text(m.group(1)) if m else ""
 
-                for ep_idx, item in enumerate(ep_list):
-                    if not isinstance(item, dict):
-                        continue
+    def detailContent(self, array):
+        vod_url = array[0]
+        html = self._fetch(vod_url)
 
-                    real_url = self._decode_mvffm_url(item.get("url", ""))
-                    if not real_url:
-                        continue
+        h1_m = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.S | re.I)
+        title_m = re.search(r'<title[^>]*>(.*?)</title>', html, re.S | re.I)
+        title = self._clean_text(h1_m.group(1) if h1_m else (title_m.group(1) if title_m else "影片"))
 
-                    raw_name = str(item.get("name") or "").strip()
-                    qname = str(item.get("qname") or "").strip()
+        pic_m = re.search(
+            r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+            html,
+            re.I,
+        )
+        pic = urljoin(vod_url, pic_m.group(1).strip()) if pic_m else ""
 
-                    if is_single_ep and (not raw_name or raw_name in ("1", "01", "正片")):
-                        ep_label = qname or "正片"
-                    elif raw_name.isdigit():
-                        ep_label = f"第{raw_name}集"
-                    elif raw_name:
-                        ep_label = raw_name
-                    elif str(item.get("ep", "")).isdigit():
-                        ep_label = f"第{int(item['ep']) + 1}集"
-                    else:
-                        ep_label = f"第{ep_idx + 1:02d}集"
+        code = self._extract_dbl(html, "番號")
+        genre = self._extract_dbl(html, "類型")
+        actor = self._extract_dbl(html, "主演")
+        director = self._extract_dbl(html, "導演")
+        area = self._extract_dbl(html, "地區")
+        year = self._extract_dbl(html, "年份")
+        updated = self._extract_dbl(html, "更新時間")
 
-                    ep_entries.append(f"{ep_label}${real_url}")
+        api_m = re.search(r'"url_api"\s*:\s*"([^"]+)"', html)
+        api_base = unescape(api_m.group(1)).replace(r"\/", "/") if api_m else urljoin(vod_url, "/wp-json/dooplayer/v1/post/")
+        post_id = self._extract_post_id(vod_url, html)
 
-                if not ep_entries:
-                    continue
+        tab_m = re.search(r'<ul[^>]+class=["\'][^"\']*idTabs[^"\']*["\'][^>]*>(.*?)</ul>', html, re.S | re.I)
+        source_label = self._clean_text(tab_m.group(1)) if tab_m else "FLV 1"
 
-                # 線路名稱優先順序：Vue tables > DOM line_names > 線路 N (qname) > 片源 N
-                first_qname = (
-                    str(ep_list[0].get("qname") or "").strip()
-                    if isinstance(ep_list[0], dict)
-                    else ""
-                )
-                if line_idx < len(vue_tables) and vue_tables[line_idx]:
-                    line_label = vue_tables[line_idx]
-                elif line_idx in line_names:
-                    line_label = line_names[line_idx]
-                elif first_qname:
-                    line_label = f"線路 {line_idx + 1} ({first_qname})"
-                else:
-                    line_label = f"片源 {line_idx + 1}"
+        opts = list(re.finditer(r'<a[^>]+class=["\'][^"\']*dooplay_player_option[^"\']*["\'][^>]*>(.*?)</a>', html, re.S | re.I))
+        play_items = []
+        if opts and post_id:
+            for idx, om in enumerate(opts, start=1):
+                tag = om.group(0)
+                label = self._clean_text(om.group(1)) or f"HD-{idx}"
+                nume = (re.search(r'data-nume=["\']([^"\']+)["\']', tag, re.I) or [None, str(idx)])[1]
+                ptype = (re.search(r'data-type=["\']([^"\']+)["\']', tag, re.I) or [None, "drama"])[1]
+                payload = json.dumps({
+                    "mode": "wp_json",
+                    "page": vod_url,
+                    "api": api_base,
+                    "post": post_id,
+                    "nume": nume,
+                    "type": ptype,
+                }, ensure_ascii=False)
+                play_items.append(f"{label}${payload}")
+        elif post_id:
+            payload = json.dumps({
+                "mode": "wp_json",
+                "page": vod_url,
+                "api": api_base,
+                "post": post_id,
+                "nume": "1",
+                "type": "drama",
+            }, ensure_ascii=False)
+            play_items.append(f"HD${payload}")
+        else:
+            play_items.append(f"網頁嗅探${vod_url}")
 
-                count = seen_labels.get(line_label, 0) + 1
-                seen_labels[line_label] = count
-                if count > 1:
-                    line_label = f"{line_label} #{count}"
-
-                play_from_list.append(line_label)
-                play_url_list.append("#".join(ep_entries))
-
-            if not play_from_list:
-                play_from_list.append("MVFFM")
-                play_url_list.append(f"正片${vod_url}")
-
-            vod = {
-                "vod_id": vod_url,
-                "vod_name": vod_name,
-                "vod_pic": vod_pic,
-                "type_name": "",
-                "vod_year": "",
-                "vod_area": "",
-                "vod_remarks": " | ".join(remarks_parts),
-                "vod_actor": "",
-                "vod_director": "",
-                "vod_content": "\n".join(content_parts),
-                "vod_play_from": "$$$".join(play_from_list),
-                "vod_play_url": "$$$".join(play_url_list),
-            }
-            return {"list": [vod]}
-        except Exception as e:
-            print(f"[mvffm detailContent error]: {e}")
-            return {"list": []}
+        vod = {
+            "vod_id": vod_url,
+            "vod_name": title,
+            "vod_pic": pic,
+            "type_name": genre,
+            "vod_actor": actor,
+            "vod_director": director,
+            "vod_area": area,
+            "vod_year": year,
+            "vod_remarks": " | ".join(x for x in (code, updated) if x),
+            "vod_play_from": source_label or "JavFFM",
+            "vod_play_url": "#".join(play_items),
+        }
+        return {"list": [vod]}
 
     def searchContent(self, key, quick, pg="1"):
-        videos = []
-        page = int(pg) if str(pg).isdigit() else 1
-        try:
-            search_url = f"{self.host}/?s={quote(key)}" if page == 1 else f"{self.host}/page/{page}/?s={quote(key)}"
-            _, soup = self._get_html_and_soup(search_url, referer=self.home_url)
-            videos = self._parse_video_cards(soup)
-        except Exception as e:
-            print(f"[mvffm searchContent error]: {e}")
-        return {"list": videos, "page": page}
+        search_url = f"{self.site_url}/?s={quote(key)}"
+        html = self._fetch(search_url)
+        videos = self._parse_video_list(html, base_url=search_url)
+        return {"list": videos, "page": int(pg)}
 
     def playerContent(self, flag, id, vipFlags):
-        play_url = self._decode_mvffm_url(id) if id else ""
-        headers = {
-            "Referer": self.host,
-            "Origin": self.host,
-            "User-Agent": self.headers["User-Agent"],
-        }
+        raw = id.strip()
+        if raw.startswith("{"):
+            try:
+                info = json.loads(raw)
+                page_ref = info.get("page") or f"{self.site_url}/"
+                api_base = (info.get("api") or urljoin(page_ref, "/wp-json/dooplayer/v1/post/")).rstrip("/")
+                post_id = info.get("post", "")
+                ptype = info.get("type", "drama")
+                nume = info.get("nume", "1")
 
-        if re.search(r"\.(m3u8|mp4)(\?|$)", play_url, re.IGNORECASE):
+                endpoint = f"{api_base}/{post_id}"
+                hdrs = dict(self.headers)
+                hdrs["Referer"] = page_ref
+                resp = self.session.get(
+                    endpoint,
+                    params={"type": ptype, "nume": nume},
+                    headers=hdrs,
+                    timeout=12,
+                )
+                data = resp.json() if resp.text.lstrip().startswith("{") else {}
+                embed_url = ""
+                if isinstance(data, dict):
+                    for k in ("embed_url", "url", "src", "player_url"):
+                        v = data.get(k)
+                        if isinstance(v, str) and v.startswith("http"):
+                            embed_url = unescape(v).replace(r"\/", "/")
+                            break
+
+                if embed_url:
+                    is_direct = bool(re.search(r"\.(?:m3u8|mp4)(?:\?|$)", embed_url, re.I))
+                    return {
+                        "parse": 0 if is_direct else 1,
+                        "playUrl": "",
+                        "url": embed_url,
+                        "header": json.dumps({"User-Agent": self.headers["User-Agent"], "Referer": page_ref}, ensure_ascii=False),
+                    }
+            except Exception:
+                pass
+
+            page_ref = json.loads(raw).get("page") or f"{self.site_url}/"
             return {
-                "parse": 0,
+                "parse": 1,
                 "playUrl": "",
-                "url": play_url,
-                "header": json.dumps(headers),
+                "url": page_ref,
+                "header": json.dumps({"User-Agent": self.headers["User-Agent"], "Referer": page_ref}, ensure_ascii=False),
             }
 
+        page_ref = self._origin_referer(raw)
+        is_direct = bool(re.search(r"\.(?:m3u8|mp4)(?:\?|$)", raw, re.I))
         return {
-            "parse": 1,
+            "parse": 0 if is_direct else 1,
             "playUrl": "",
-            "url": play_url or id,
-            "header": json.dumps(headers),
+            "url": raw,
+            "header": json.dumps({"User-Agent": self.headers["User-Agent"], "Referer": page_ref}, ensure_ascii=False),
         }
-
-    def localProxy(self, param):
-        return None
