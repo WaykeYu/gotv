@@ -1,6 +1,10 @@
 {
-  "collect/免费资源站<18+>.json": {
-    "first_fail_date": "2026-12-20",
-    "last_fail_date": "2026-12-20"
+  "js/嘀嗒影视.js": {
+    "first_fail_date": "2026-12-21",
+    "last_fail_date": "2026-12-21"
+  },
+  "py/嘀嗒影视_v1.py": {
+    "first_fail_date": "2026-12-21",
+    "last_fail_date": "2026-12-21"
   }
 }
