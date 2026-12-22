@@ -1,10 +1,6 @@
 {
-  "js/嘀嗒影视.js": {
-    "first_fail_date": "2026-12-21",
-    "last_fail_date": "2026-12-21"
-  },
-  "py/嘀嗒影视_v1.py": {
-    "first_fail_date": "2026-12-21",
-    "last_fail_date": "2026-12-21"
+  "py/TOPTV<18+>.py": {
+    "first_fail_date": "2026-12-22",
+    "last_fail_date": "2026-12-22"
   }
 }
