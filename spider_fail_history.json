@@ -1,5 +1,9 @@
 {
-  "py/如意影視_v9.py": {
+  "py/视觉影院.py": {
+    "first_fail_date": "2026-12-29",
+    "last_fail_date": "2026-12-29"
+  },
+  "js/xiaosa/XBPQ/农民影视.json": {
     "first_fail_date": "2026-12-29",
     "last_fail_date": "2026-12-29"
   }
