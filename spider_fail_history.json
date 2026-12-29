@@ -1,6 +1,14 @@
 {
-  "py/咸鱼影视.py": {
-    "first_fail_date": "2026-12-27",
-    "last_fail_date": "2026-12-27"
+  "py/wbbb.py": {
+    "first_fail_date": "2026-12-29",
+    "last_fail_date": "2026-12-29"
+  },
+  "py/歪比巴卜.py": {
+    "first_fail_date": "2026-12-29",
+    "last_fail_date": "2026-12-29"
+  },
+  "py/如意影視_v9.py": {
+    "first_fail_date": "2026-12-29",
+    "last_fail_date": "2026-12-29"
   }
 }
