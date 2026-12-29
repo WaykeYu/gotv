@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
+import json
 import re
+import time
 from urllib.parse import urljoin
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from bs4 import BeautifulSoup
 
 
@@ -57,37 +61,104 @@ class Spider:
                 "Chrome/126.0.0.0 Safari/537.36"
             ),
             "Referer": self.site_url + "/",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
         }
+        self.session = self._build_session()
+
+    def _build_session(self):
+        session = requests.Session()
+        retry = Retry(
+            total=2,
+            backoff_factor=0.4,
+            status_forcelist=(429, 500, 502, 503, 504),
+            allowed_methods=("GET",),
+        )
+        adapter = HTTPAdapter(max_retries=retry)
+        session.mount("http://", adapter)
+        session.mount("https://", adapter)
+        session.headers.update(self.headers)
+        return session
+
+    def _fetch_html(self, url, params=None):
+        try:
+            resp = self.session.get(url, params=params, timeout=12)
+            resp.encoding = resp.apparent_encoding or "utf-8"
+            if resp.status_code != 200:
+                return ""
+            return resp.text
+        except requests.RequestException:
+            return ""
 
     def _get_soup(self, url, params=None):
-        resp = requests.get(url, headers=self.headers, params=params, timeout=10)
-        resp.encoding = resp.apparent_encoding or "utf-8"
-        return BeautifulSoup(resp.text, "html.parser")
+        html = self._fetch_html(url, params=params)
+        return BeautifulSoup(html or "", "html.parser")
+
+    def _extract_pic(self, container, anchor):
+        img = (anchor.find("img") if anchor else None) or (
+            container.find("img") if container else None
+        )
+        if not img:
+            return ""
+        for attr in ("data-original", "data-src", "data-echo", "data-layzr", "src"):
+            val = (img.get(attr) or "").strip()
+            if val and not val.startswith("data:image"):
+                return urljoin(self.site_url, val)
+        return ""
+
+    def _extract_remarks(self, container, anchor):
+        for scope in (anchor, container):
+            if not scope:
+                continue
+            for sel in (".pic-text", ".module-item-note", ".remarks", ".vod-remarks", ".label"):
+                el = scope.select_one(sel)
+                if el:
+                    txt = el.get_text(" ", strip=True)
+                    if txt:
+                        return txt
+        return ""
 
     def _parse_vod_cards(self, soup):
         vod_list = []
         seen = set()
-        for a in soup.select('a[href*="/voddetail/"]'):
-            href = a.get("href", "").strip()
-            if not href or href in seen:
-                continue
-            seen.add(href)
 
-            title = (a.get("title") or a.get_text(" ", strip=True)).strip()
+        anchors = soup.select('a[href*="/voddetail/"]')
+        for a in anchors:
+            href = (a.get("href") or "").strip()
+            if not href:
+                continue
+            full_url = urljoin(self.site_url, href)
+            if full_url in seen:
+                continue
+
+            card = a.find_parent(["li", "div", "article"])
+            img = a.find("img") or (card.find("img") if card else None)
+
+            title = (a.get("title") or "").strip()
+            if not title and img:
+                title = (img.get("alt") or img.get("title") or "").strip()
             if not title:
+                title = a.get_text(" ", strip=True)
+            if not title and card:
+                title_el = card.select_one(
+                    ".title, .name, .vod-title, .module-poster-item-title, h3, h4"
+                )
+                if title_el:
+                    title = title_el.get_text(" ", strip=True)
+
+            # 跳過純文字導覽或沒有圖片也沒有有效標題的雜項連結
+            if not title and not img:
                 continue
+            if not title:
+                title = "未命名影片"
 
-            img = a.find("img")
-            pic = ""
-            if img:
-                pic = img.get("data-original") or img.get("data-src") or img.get("src") or ""
-
+            seen.add(full_url)
             vod_list.append({
-                "vod_id": urljoin(self.site_url, href),
+                "vod_id": full_url,
                 "vod_name": title,
-                "vod_pic": urljoin(self.site_url, pic) if pic else "",
-                "vod_remarks": "",
+                "vod_pic": self._extract_pic(card, a),
+                "vod_remarks": self._extract_remarks(card, a),
             })
+
         return vod_list
 
     # 1. 首頁分類、子分類篩選與推薦影片
@@ -113,19 +184,32 @@ class Spider:
     def categoryContent(self, tid, pg, filter_flag, extend):
         target_tid = str((extend or {}).get("tid") or tid)
         page = str(pg or "1")
-        url = (
-            f"{self.site_url}/vodtype/{target_tid}.html"
+
+        candidates = (
+            [
+                f"{self.site_url}/vodtype/{target_tid}.html",
+                f"{self.site_url}/vodshow/{target_tid}-----------.html",
+            ]
             if page == "1"
-            else f"{self.site_url}/vodtype/{target_tid}-{page}.html"
+            else [
+                f"{self.site_url}/vodtype/{target_tid}-{page}.html",
+                f"{self.site_url}/vodshow/{target_tid}---{page}--------.html",
+            ]
         )
-        soup = self._get_soup(url)
-        vod_list = self._parse_vod_cards(soup)
+
+        vod_list = []
+        for url in candidates:
+            soup = self._get_soup(url)
+            vod_list = self._parse_vod_cards(soup)
+            if vod_list:
+                break
+
         return {
             "list": vod_list,
             "page": int(page),
-            "pagecount": 999,
+            "pagecount": 999 if vod_list else int(page),
             "limit": len(vod_list),
-            "total": 9999,
+            "total": 9999 if vod_list else 0,
         }
 
     # 3. 詳情頁、元数据與多條播放線路
@@ -160,13 +244,13 @@ class Spider:
         if tabs:
             for tab in tabs:
                 source_name = tab.get_text(strip=True) or "默认线路"
-                target_id = tab.get("data-target", "").strip()
+                target_id = (tab.get("data-target") or "").strip()
                 pane = soup.find(id=target_id) if target_id else None
                 ep_items = []
                 if pane:
                     for a in pane.select('a[href*="/vodplay/"]'):
                         ep_name = (a.get("title") or a.get_text(strip=True) or "正片").strip()
-                        ep_url = urljoin(self.site_url, a.get("href", "").strip())
+                        ep_url = urljoin(self.site_url, (a.get("href") or "").strip())
                         ep_items.append(f"{ep_name}${ep_url}")
                 if ep_items:
                     play_from_list.append(source_name)
@@ -175,7 +259,7 @@ class Spider:
             ep_items = []
             for a in soup.select('a[href*="/vodplay/"]'):
                 ep_name = (a.get("title") or a.get_text(strip=True) or "正片").strip()
-                ep_url = urljoin(self.site_url, a.get("href", "").strip())
+                ep_url = urljoin(self.site_url, (a.get("href") or "").strip())
                 ep_items.append(f"{ep_name}${ep_url}")
             if ep_items:
                 play_from_list.append("默认线路")
@@ -208,7 +292,6 @@ class Spider:
     def playerContent(self, flag, id, vipFlags):
         target_url = id if id.startswith("http") else urljoin(self.site_url, id)
 
-        # 若傳入的已是 m3u8 / mp4 直連
         if re.search(r"\.(?:m3u8|mp4)(?:\?|$)", target_url, re.I):
             return {
                 "parse": 0,
@@ -217,9 +300,30 @@ class Spider:
                 "header": self.headers,
             }
 
-        resp = requests.get(target_url, headers=self.headers, timeout=10)
-        resp.encoding = resp.apparent_encoding or "utf-8"
-        html = resp.text
+        html = self._fetch_html(target_url)
+        if not html:
+            return {
+                "parse": 1,
+                "playUrl": "",
+                "url": target_url,
+                "header": self.headers,
+            }
+
+        # 嘗試解析 MacCMS 常見的 player_aaaa 物件
+        m_player = re.search(r"var\s+player_aaaa\s*=\s*(\{.*?\})\s*</script>", html, re.S)
+        if m_player:
+            try:
+                data = json.loads(m_player.group(1))
+                play_url = (data.get("url") or "").replace("\\/", "/")
+                if play_url.startswith("http") and re.search(r"\.(?:m3u8|mp4)", play_url, re.I):
+                    return {
+                        "parse": 0,
+                        "playUrl": "",
+                        "url": play_url,
+                        "header": self.headers,
+                    }
+            except Exception:
+                pass
 
         # 嘗試從播放頁腳本或原始碼中直接抓出 m3u8 / mp4
         m = re.search(r'(https?://[^\s\'"<>\\]+\.(?:m3u8|mp4)[^\s\'"<>\\]*)', html, re.I)
@@ -231,7 +335,7 @@ class Spider:
                 "header": self.headers,
             }
 
-        # 未直接找到直連時，交由 TVBox 內建嗅探解析
+        # 未直接找到直連時，交由播放器內建嗅探解析
         return {
             "parse": 1,
             "playUrl": "",
