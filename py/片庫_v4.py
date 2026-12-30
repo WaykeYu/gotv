@@ -37,27 +37,131 @@ MOVIE_FILTERS = [
 
 SERIES_FILTERS = [
     {
-        "key": "tid",
-        "name": "分类",
+        "key": "sub",
+        "name": "子分类",
         "value": [
-            {"n": "全部", "v": "37"},
-            {"n": "国产剧", "v": "38"},
-            {"n": "港台剧", "v": "39"},
-            {"n": "欧美剧", "v": "40"},
-            {"n": "日韩剧", "v": "41"},
-            {"n": "其他剧", "v": "42"},
+            {"n": "全部", "v": ""},
+            {"n": "内地剧", "v": "内地剧"},
+            {"n": "欧美剧", "v": "欧美剧"},
+            {"n": "日剧", "v": "日剧"},
+            {"n": "韩剧", "v": "韩剧"},
+            {"n": "香港剧", "v": "香港剧"},
+            {"n": "东南亚剧", "v": "东南亚剧"},
+            {"n": "台湾剧", "v": "台湾剧"},
+            {"n": "其他剧集", "v": "其他剧集"},
+            {"n": "拉美剧", "v": "拉美剧"},
+            {"n": "印度剧", "v": "印度剧"},
+            {"n": "土耳其剧", "v": "土耳其剧"},
+            {"n": "国产剧", "v": "国产剧"},
+        ],
+    }
+]
+
+SHORT_FILTERS = [
+    {
+        "key": "sub",
+        "name": "子分类",
+        "value": [
+            {"n": "全部", "v": ""},
+            {"n": "其他短剧", "v": "其他短剧"},
+            {"n": "现代都市短剧", "v": "现代都市短剧"},
+            {"n": "古装仙侠短剧", "v": "古装仙侠短剧"},
+            {"n": "女频恋爱短剧", "v": "女频恋爱短剧"},
+            {"n": "反转爽剧", "v": "反转爽剧"},
+            {"n": "年代穿越短剧", "v": "年代穿越短剧"},
+            {"n": "脑洞悬疑短剧", "v": "脑洞悬疑短剧"},
+        ],
+    }
+]
+
+AI_COMIC_FILTERS = [
+    {
+        "key": "sub",
+        "name": "子分类",
+        "value": [
+            {"n": "全部", "v": ""},
+            {"n": "AI漫剧", "v": "AI漫剧"},
+            {"n": "AI短剧", "v": "AI短剧"},
+            {"n": "AI动态漫画", "v": "AI动态漫画"},
+        ],
+    }
+]
+
+ANIME_FILTERS = [
+    {
+        "key": "sub",
+        "name": "子分类",
+        "value": [
+            {"n": "全部", "v": ""},
+            {"n": "中国动漫", "v": "中国动漫"},
+            {"n": "日本动漫", "v": "日本动漫"},
+            {"n": "其他动漫", "v": "其他动漫"},
+            {"n": "欧美动漫", "v": "欧美动漫"},
+            {"n": "少儿动漫", "v": "少儿动漫"},
+            {"n": "韩国动漫", "v": "韩国动漫"},
+            {"n": "东南亚动漫", "v": "东南亚动漫"},
+        ],
+    }
+]
+
+VARIETY_FILTERS = [
+    {
+        "key": "sub",
+        "name": "子分类",
+        "value": [
+            {"n": "全部", "v": ""},
+            {"n": "大陆综艺", "v": "大陆综艺"},
+            {"n": "欧美综艺", "v": "欧美综艺"},
+            {"n": "中国综艺", "v": "中国综艺"},
+            {"n": "韩国综艺", "v": "韩国综艺"},
+            {"n": "香港综艺", "v": "香港综艺"},
+            {"n": "其他综艺", "v": "其他综艺"},
+            {"n": "台湾综艺", "v": "台湾综艺"},
+            {"n": "演唱会", "v": "演唱会"},
+            {"n": "日本综艺", "v": "日本综艺"},
+            {"n": "东南亚综艺", "v": "东南亚综艺"},
+        ],
+    }
+]
+
+DOC_FILTERS = [
+    {
+        "key": "sub",
+        "name": "子分类",
+        "value": [
+            {"n": "全部", "v": ""},
+            {"n": "纪录电影", "v": "纪录电影"},
+            {"n": "纪录剧集", "v": "纪录剧集"},
+        ],
+    }
+]
+
+SPORTS_FILTERS = [
+    {
+        "key": "sub",
+        "name": "子分类",
+        "value": [
+            {"n": "全部", "v": ""},
+            {"n": "足球", "v": "足球"},
+            {"n": "篮球", "v": "篮球"},
+            {"n": "台球", "v": "台球"},
+            {"n": "网球", "v": "网球"},
+            {"n": "其他赛事", "v": "其他赛事"},
         ],
     }
 ]
 
 SHOW_CATEGORIES = {
+    "show_tv": {"kind": "电视剧", "sort": "updated"},
+    "show_anime": {"kind": "动漫", "sort": "updated"},
+    "show_variety": {"kind": "综艺", "sort": "updated"},
     "show_short": {"kind": "普通短剧", "sort": "updated"},
     "show_ai_comic": {"kind": "AI漫剧", "sort": "updated"},
-    "show_doc": {"kind": "纪录片", "sort": ""},
-    "show_sports": {"kind": "体育赛事", "sort": ""},
+    "show_doc": {"kind": "纪录片", "sort": "updated"},
+    "show_sports": {"kind": "体育赛事", "sort": "updated"},
 }
 
-# 需跳轉網頁的長影音平台，預設排除避免在 Koreplay 跳出網頁播放提示
+# 需跳轉網頁的長影音平台，預設排除避免在播放器跳出網頁播放提示
 WEB_ONLY_PLAYERS = {"qq", "bilibili", "qiyi", "youku"}
 SKIP_WEB_PLAYERS = True
 
@@ -259,15 +363,24 @@ class Spider:
     def homeContent(self, filter_flag):
         classes = [
             {"type_id": "20", "type_name": "电影"},
-            {"type_id": "37", "type_name": "剧集"},
-            {"type_id": "43", "type_name": "动漫"},
-            {"type_id": "45", "type_name": "综艺"},
+            {"type_id": "show_tv", "type_name": "电视剧"},
+            {"type_id": "show_anime", "type_name": "动漫"},
+            {"type_id": "show_variety", "type_name": "综艺"},
             {"type_id": "show_short", "type_name": "普通短剧"},
             {"type_id": "show_ai_comic", "type_name": "AI漫剧"},
             {"type_id": "show_doc", "type_name": "纪录片"},
             {"type_id": "show_sports", "type_name": "体育赛事"},
         ]
-        filters = {"20": MOVIE_FILTERS, "37": SERIES_FILTERS}
+        filters = {
+            "20": MOVIE_FILTERS,
+            "show_tv": SERIES_FILTERS,
+            "show_anime": ANIME_FILTERS,
+            "show_variety": VARIETY_FILTERS,
+            "show_short": SHORT_FILTERS,
+            "show_ai_comic": AI_COMIC_FILTERS,
+            "show_doc": DOC_FILTERS,
+            "show_sports": SPORTS_FILTERS,
+        }
         soup, html = self._get_soup(self.site_url)
         return {
             "class": classes,
@@ -276,13 +389,17 @@ class Spider:
         }
 
     def categoryContent(self, tid, pg, filter_flag, extend):
-        target_tid = str((extend or {}).get("tid") or tid)
+        ext = extend or {}
+        target_tid = str(ext.get("tid") or tid)
+        sub_kind = str(ext.get("sub") or "").strip()
         page = str(pg or "1")
         page_num = int(page) if str(page).isdigit() else 1
 
         if target_tid in SHOW_CATEGORIES:
             cfg = SHOW_CATEGORIES[target_tid]
             params = {"page": page_num, "kind": cfg["kind"]}
+            if sub_kind:
+                params["sub"] = sub_kind
             if cfg["sort"]:
                 params["sort"] = cfg["sort"]
             soup, html = self._get_soup(f"{self.site_url}/show", params=params)
