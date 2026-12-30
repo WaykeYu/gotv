@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import json
 import re
-from urllib.parse import urljoin
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 import requests
 import urllib3
 from bs4 import BeautifulSoup
@@ -50,6 +50,15 @@ SERIES_FILTERS = [
     }
 ]
 
+PLAYER_PRIORITY = {
+    "jlm3u8": 0,
+    "jlplayer": 1,
+    "qq": 2,
+    "qiyi": 3,
+    "youku": 4,
+    "bilibili": 5,
+}
+
 
 class Spider:
     def __init__(self):
@@ -82,10 +91,7 @@ class Spider:
             for _ in range(2):
                 try:
                     resp = self.session.get(
-                        url,
-                        params=params,
-                        timeout=12,
-                        verify=verify,
+                        url, params=params, timeout=12, verify=verify
                     )
                     if resp.status_code == 200 and resp.text:
                         resp.encoding = resp.apparent_encoding or "utf-8"
@@ -112,7 +118,7 @@ class Spider:
         )
         if not img:
             return ""
-        candidates = [
+        for val in (
             img.get("data-poster-origin"),
             img.get("data-original"),
             img.get("data-src"),
@@ -120,8 +126,7 @@ class Spider:
             img.get("data-layzr"),
             self._parse_srcset(img.get("srcset")),
             img.get("src"),
-        ]
-        for val in candidates:
+        ):
             v = (val or "").strip()
             if v and not v.startswith("data:image"):
                 return urljoin(self.site_url, v)
@@ -171,15 +176,13 @@ class Spider:
         if not html:
             return vod_list
 
-        # 嘗試從 Next.js / Nuxt 或內嵌腳本物件撈出疑似片單
         m_next = re.search(
             r'<script[^>]*id=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>',
             html,
             re.S,
         )
-        raw_blobs = []
-        if m_next:
-            raw_blobs.append(m_next.group(1))
+        if not m_next:
+            return vod_list
 
         def walk(obj):
             if isinstance(obj, dict):
@@ -206,12 +209,14 @@ class Spider:
                 if isinstance(title, str) and title.strip() and vid:
                     vid_str = str(vid).strip()
                     if not vid_str.startswith("http"):
-                        if vid_str.startswith("/"):
-                            vid_str = urljoin(self.site_url, vid_str)
-                        else:
-                            vid_str = urljoin(self.site_url + "/voddetail/", vid_str)
+                        vid_str = (
+                            urljoin(self.site_url, vid_str)
+                            if vid_str.startswith("/")
+                            else urljoin(self.site_url + "/voddetail/", vid_str)
+                        )
                     if vid_str not in seen and any(
-                        k in vid_str for k in ("/voddetail/", "/detail/", "/vod/", "/movie/", "/tv/")
+                        k in vid_str
+                        for k in ("/voddetail/", "/detail/", "/vod/", "/movie/", "/tv/")
                     ):
                         seen.add(vid_str)
                         pic_str = str(pic).strip()
@@ -221,7 +226,9 @@ class Spider:
                             "vod_id": vid_str,
                             "vod_name": title.strip(),
                             "vod_pic": pic_str,
-                            "vod_remarks": str(obj.get("vod_remarks") or obj.get("remarks") or ""),
+                            "vod_remarks": str(
+                                obj.get("vod_remarks") or obj.get("remarks") or ""
+                            ),
                         })
                 for v in obj.values():
                     walk(v)
@@ -229,12 +236,10 @@ class Spider:
                 for item in obj:
                     walk(item)
 
-        for blob in raw_blobs:
-            try:
-                walk(json.loads(blob))
-            except Exception:
-                continue
-
+        try:
+            walk(json.loads(m_next.group(1)))
+        except Exception:
+            pass
         return vod_list
 
     def _parse_vod_cards(self, soup, raw_html=""):
@@ -244,10 +249,7 @@ class Spider:
         anchors = soup.select(
             'a[href*="/voddetail/"], a[href*="/detail/"], a[href*="/vod/"]'
         )
-        items = []
-        for a in anchors:
-            card = a.find_parent(["li", "div", "article", "figure"])
-            items.append((card, a))
+        items = [(a.find_parent(["li", "div", "article", "figure"]), a) for a in anchors]
 
         if not items:
             for img in soup.select('img[data-poster-origin], img[src*="/posters-v1/"]'):
@@ -266,9 +268,7 @@ class Spider:
             )
             pic = self._extract_pic(card, a)
 
-            title = ""
-            if a:
-                title = (a.get("title") or "").strip()
+            title = (a.get("title") or "").strip() if a else ""
             if not title and img:
                 title = (img.get("alt") or img.get("title") or "").strip()
             if not title and a:
@@ -309,10 +309,7 @@ class Spider:
             {"type_id": "43", "type_name": "动漫"},
             {"type_id": "45", "type_name": "综艺"},
         ]
-        filters = {
-            "20": MOVIE_FILTERS,
-            "37": SERIES_FILTERS,
-        }
+        filters = {"20": MOVIE_FILTERS, "37": SERIES_FILTERS}
         soup, html = self._get_soup(self.site_url)
         return {
             "class": classes,
@@ -323,7 +320,6 @@ class Spider:
     def categoryContent(self, tid, pg, filter_flag, extend):
         target_tid = str((extend or {}).get("tid") or tid)
         page = str(pg or "1")
-
         candidates = (
             [
                 f"{self.site_url}/vodtype/{target_tid}.html",
@@ -339,19 +335,13 @@ class Spider:
                 f"{self.site_url}/type/{target_tid}/{page}",
             ]
         )
-
         vod_list = []
         for url in candidates:
             soup, html = self._get_soup(url)
             vod_list = self._parse_vod_cards(soup, html)
             if vod_list:
                 break
-
-        try:
-            page_num = int(page)
-        except Exception:
-            page_num = 1
-
+        page_num = int(page) if str(page).isdigit() else 1
         return {
             "list": vod_list,
             "page": page_num,
@@ -359,6 +349,20 @@ class Spider:
             "limit": len(vod_list),
             "total": 9999 if vod_list else 0,
         }
+
+    def _parse_play_path(self, href):
+        m = re.search(r"/play/([^/]+)/([^/]+)/([^/?#]+)", href or "")
+        if not m:
+            return None
+        return m.group(1), m.group(2), m.group(3)
+
+    def _build_play_url_with_line(self, detail_url, vid, line_id, ep_num, player):
+        if vid and line_id:
+            base = urljoin(self.site_url, f"/play/{vid}/{line_id}/{ep_num or '1'}")
+        else:
+            base = detail_url
+        sep = "&" if "?" in base else "?"
+        return f"{base}{sep}{urlencode({'line': line_id, 'player': player})}"
 
     def detailContent(self, ids):
         detail_url = ids[0] if ids else ""
@@ -386,29 +390,99 @@ class Spider:
         desc_el = soup.select_one(".detail-info .detail-desc p:not(:empty)")
         vod_content = desc_el.get_text(" ", strip=True) if desc_el else ""
 
-        play_from_list = []
-        play_url_list = []
+        # 1. 解析目前渲染在 #workEpisodes 的選集清單
+        ep_anchors = soup.select(
+            '#workEpisodes a.ep-btn[href*="/play/"], '
+            '#episodes .ep-grid a[href*="/play/"], '
+            'a[href*="/play/"]'
+        )
+        active_episodes = []
+        default_vid = ""
+        active_line = ""
 
-        tabs = soup.select(".play-source-section .source-tabs .source-tab-item")
-        if tabs:
-            for tab in tabs:
-                source_name = tab.get_text(strip=True) or "默认线路"
-                target_id = (tab.get("data-target") or "").strip()
-                pane = soup.find(id=target_id) if target_id else None
-                ep_items = []
-                if pane:
-                    for a in pane.select('a[href*="/vodplay/"], a[href*="/play/"]'):
-                        ep_name = (
-                            a.get("title") or a.get_text(strip=True) or "正片"
-                        ).strip()
-                        ep_url = urljoin(self.site_url, (a.get("href") or "").strip())
-                        ep_items.append(f"{ep_name}${ep_url}")
-                if ep_items:
-                    play_from_list.append(source_name)
-                    play_url_list.append("#".join(ep_items))
-        else:
+        for a in ep_anchors:
+            href = (a.get("href") or "").strip()
+            if not href:
+                continue
+            ep_name = (a.get("title") or a.get_text(strip=True) or "正片").strip()
+            parsed_path = self._parse_play_path(href)
+            if parsed_path:
+                vid, line_id, ep_num = parsed_path
+                if not default_vid:
+                    default_vid = vid
+                if not active_line:
+                    active_line = line_id
+                active_episodes.append((ep_name, ep_num, urljoin(self.site_url, href)))
+            else:
+                active_episodes.append((ep_name, "1", urljoin(self.site_url, href)))
+
+        if not default_vid:
+            m_vid = re.search(r"/(?:voddetail|detail|vod)/(\d+)", detail_url)
+            if m_vid:
+                default_vid = m_vid.group(1)
+
+        # 2. 解析各播放線路（#lineOptions .source-tab.line-tab）
+        line_buttons = soup.select(
+            "#lineOptions .source-tabs .source-tab.line-tab, "
+            ".source-tabs .source-tab.line-tab, "
+            ".source-tabs .source-tab"
+        )
+        sources = []
+
+        for btn in line_buttons:
+            line_id = (btn.get("data-line") or "").strip()
+            player = (btn.get("data-player") or "").strip()
+            span_el = btn.find("span")
+            label = (
+                (btn.get("title") or "").strip()
+                or (span_el.get_text(strip=True) if span_el else "")
+                or player
+                or "默认线路"
+            )
+            source_name = (
+                f"{label}({player})" if (player and player not in label) else label
+            )
+
             ep_items = []
-            for a in soup.select('a[href*="/vodplay/"], a[href*="/play/"]'):
+            if active_episodes and (line_id == active_line or not default_vid):
+                for ep_name, _, full_ep_url in active_episodes:
+                    sep = "&" if "?" in full_ep_url else "?"
+                    ep_items.append(
+                        f"{ep_name}${full_ep_url}{sep}{urlencode({'line': line_id, 'player': player})}"
+                    )
+            elif active_episodes and default_vid and line_id:
+                for ep_name, ep_num, _ in active_episodes:
+                    play_url = self._build_play_url_with_line(
+                        detail_url, default_vid, line_id, ep_num, player
+                    )
+                    ep_items.append(f"{ep_name}${play_url}")
+            else:
+                play_url = self._build_play_url_with_line(
+                    detail_url, default_vid, line_id, "1", player
+                )
+                ep_items.append(f"正片${play_url}")
+
+            sources.append((
+                PLAYER_PRIORITY.get(player, 99),
+                source_name,
+                "#".join(ep_items),
+            ))
+
+        sources.sort(key=lambda x: x[0])
+        play_from_list = [s[1] for s in sources]
+        play_url_list = [s[2] for s in sources]
+
+        # 3. 若無線路按鈕但有選集連結，退回單一線路
+        if not play_from_list and active_episodes:
+            play_from_list.append("默认线路")
+            play_url_list.append(
+                "#".join(f"{name}${url}" for name, _, url in active_episodes)
+            )
+
+        # 4. 最後退回傳統 /vodplay/
+        if not play_from_list:
+            ep_items = []
+            for a in soup.select('a[href*="/vodplay/"]'):
                 ep_name = (
                     a.get("title") or a.get_text(strip=True) or "正片"
                 ).strip()
@@ -442,9 +516,22 @@ class Spider:
 
     def playerContent(self, flag, id, vipFlags):
         target_url = id if id.startswith("http") else urljoin(self.site_url, id)
+        parsed = urlparse(target_url)
+        qs = parse_qs(parsed.query)
+        line_id = (qs.get("line") or [""])[0]
+        player = (qs.get("player") or [""])[0]
+
+        # 從路徑補齊 line_id / vid
+        path_info = self._parse_play_path(parsed.path)
+        vid = path_info[0] if path_info else ""
+        if not line_id and path_info:
+            line_id = path_info[1]
+        ep_num = path_info[2] if path_info else "1"
+
+        clean_play_url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}" if parsed.scheme else target_url
         play_header = {
             "User-Agent": self.headers["User-Agent"],
-            "Referer": "",
+            "Referer": self.site_url + "/",
         }
 
         if re.search(r"\.(?:m3u8|mp4)(?:\?|$)", target_url, re.I):
@@ -455,48 +542,74 @@ class Spider:
                 "header": play_header,
             }
 
-        html = self._fetch_html(target_url)
-        if not html:
-            return {
-                "parse": 1,
-                "playUrl": "",
-                "url": target_url,
-                "header": self.headers,
-            }
+        if line_id:
+            for api_url in (
+                f"{self.site_url}/api/play",
+                f"{self.site_url}/vodplay/source",
+            ):
+                try:
+                    resp = self.session.get(
+                        api_url,
+                        params={"id": vid, "line": line_id, "ep": ep_num, "player": player},
+                        timeout=8,
+                        verify=False,
+                    )
+                    if resp.status_code == 200 and resp.text.lstrip().startswith("{"):
+                        data = resp.json()
+                        stream = (
+                            data.get("url")
+                            or (data.get("data") or {}).get("url")
+                            or ""
+                        )
+                        if isinstance(stream, str) and re.search(
+                            r"\.(?:m3u8|mp4)", stream, re.I
+                        ):
+                            return {
+                                "parse": 0,
+                                "playUrl": "",
+                                "url": stream.replace("\\/", "/"),
+                                "header": play_header,
+                            }
+                except Exception:
+                    continue
 
-        m_player = re.search(
-            r"var\s+player_aaaa\s*=\s*(\{.*?\})\s*</script>", html, re.S
-        )
-        if m_player:
-            try:
-                data = json.loads(m_player.group(1))
-                play_url = (data.get("url") or "").replace("\\/", "/")
-                if play_url.startswith("http") and re.search(
-                    r"\.(?:m3u8|mp4)", play_url, re.I
-                ):
-                    return {
-                        "parse": 0,
-                        "playUrl": "",
-                        "url": play_url,
-                        "header": play_header,
-                    }
-            except Exception:
-                pass
+        html = self._fetch_html(clean_play_url)
+        if html:
+            m_player = re.search(
+                r"var\s+player_aaaa\s*=\s*(\{.*?\})\s*</script>", html, re.S
+            )
+            if m_player:
+                try:
+                    data = json.loads(m_player.group(1))
+                    play_url = (data.get("url") or "").replace("\\/", "/")
+                    if play_url.startswith("http") and re.search(
+                        r"\.(?:m3u8|mp4)", play_url, re.I
+                    ):
+                        return {
+                            "parse": 0,
+                            "playUrl": "",
+                            "url": play_url,
+                            "header": play_header,
+                        }
+                except Exception:
+                    pass
 
-        m = re.search(
-            r'(https?://[^\s\'"<>\\]+\.(?:m3u8|mp4)[^\s\'"<>\\]*)', html, re.I
-        )
-        if m:
-            return {
-                "parse": 0,
-                "playUrl": "",
-                "url": m.group(1).replace("\\/", "/"),
-                "header": play_header,
-            }
+            m = re.search(
+                r'(https?://[^\s\'"<>\\]+\.(?:m3u8|mp4)[^\s\'"<>\\]*)',
+                html,
+                re.I,
+            )
+            if m:
+                return {
+                    "parse": 0,
+                    "playUrl": "",
+                    "url": m.group(1).replace("\\/", "/"),
+                    "header": play_header,
+                }
 
         return {
             "parse": 1,
             "playUrl": "",
-            "url": target_url,
-            "header": self.headers,
+            "url": clean_play_url,
+            "header": play_header,
         }
