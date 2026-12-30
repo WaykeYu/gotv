@@ -59,6 +59,13 @@ PLAYER_PRIORITY = {
     "bilibili": 5,
 }
 
+BOOT_SOURCE_ORDER = {
+    "smart": 0,
+    "line1": 1,
+    "line2": 2,
+    "line3": 3,
+}
+
 
 class Spider:
     def __init__(self):
@@ -289,6 +296,51 @@ class Spider:
         m = re.search(r"/(?:work|play|voddetail|detail|vod)/(\d+)", url or "")
         return m.group(1) if m else ""
 
+    def _extract_boot_sources(self, text):
+        if not text:
+            return []
+        m = re.search(
+            r'"contract"\s*:\s*"emp\.share-boot\.v1".*?"sources"\s*:\s*\[.*?\]',
+            text,
+            re.S,
+        )
+        if not m:
+            return []
+        start = text.rfind("{", 0, m.start() + 1)
+        if start == -1:
+            return []
+        depth = 0
+        end = -1
+        for i in range(start, len(text)):
+            ch = text[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+                    break
+        if end == -1:
+            return []
+        try:
+            data = json.loads(text[start:end])
+            raw_sources = data.get("sources") or []
+            result = []
+            for s in raw_sources:
+                if not isinstance(s, dict):
+                    continue
+                sid = str(s.get("id") or "line").strip()
+                label = str(s.get("label") or sid).strip()
+                url = str(s.get("url") or "").replace("\\/", "/").strip()
+                res = str((s.get("hints") or {}).get("declaredResolution") or "").strip()
+                if url.startswith("http") and not url.startswith("blob:"):
+                    name = f"{label}({res})" if res and res not in label else f"{label}({sid})"
+                    result.append((BOOT_SOURCE_ORDER.get(sid, 99), name, url))
+            result.sort(key=lambda x: x[0])
+            return [(name, url) for _, name, url in result]
+        except Exception:
+            return []
+
     def detailContent(self, ids):
         raw_url = ids[0] if ids else ""
         if not raw_url:
@@ -304,7 +356,7 @@ class Spider:
             else full_url
         )
 
-        soup, _ = self._get_soup(work_url)
+        soup, html = self._get_soup(work_url)
 
         title_el = (
             soup.select_one("#nowPlayingLabel")
@@ -340,13 +392,22 @@ class Spider:
             href = (btn.get("href") or "").strip()
             ep_entries.append((ep_name, str(idx), href))
         if not ep_entries:
-            ep_entries.append(("播放", "1", ""))
+            ep_entries.append(("第1集", "1", ""))
 
+        sources = []  # (priority, line_name, ep_str)
+
+        # 1. 若詳情/播放頁直接帶 emp.share-boot.v1 多線路，優先拆出 smart / line1 / line2 / line3
+        boot_sources = self._extract_boot_sources(html)
+        for idx, (label, stream_url) in enumerate(boot_sources):
+            ep_str = "#".join(
+                f"{name}${stream_url}" for name, _, _ in ep_entries
+            )
+            sources.append((idx, label, ep_str))
+
+        # 2. 解析 #lineTabs 多平台線路（自营 / 资源站 / 腾讯视频 / B站 / 爱奇艺 / 优酷）
         line_buttons = soup.select(
             "#lineTabs .source-tab.line-tab, .source-tabs .source-tab.line-tab"
         )
-        sources = []
-
         for btn in line_buttons:
             line_id = (btn.get("data-line") or "").strip()
             player = (btn.get("data-player") or "").strip()
@@ -357,7 +418,7 @@ class Spider:
                 or player
                 or "默认线路"
             )
-            source_name = (
+            line_name = (
                 f"{label}({player})" if (player and player not in label) else label
             )
 
@@ -374,16 +435,17 @@ class Spider:
                 ep_items.append(f"{ep_name}${play_url}")
 
             sources.append((
-                PLAYER_PRIORITY.get(player, 99),
-                source_name,
+                20 + PLAYER_PRIORITY.get(player, 99),
+                line_name,
                 "#".join(ep_items),
             ))
 
+        # 3. 備援：rawSourceLink 或單一 /play/
         if not sources:
             raw_link = soup.select_one("#rawSourceLink")
             raw_href = (raw_link.get("href") or "").strip() if raw_link else ""
             if raw_href and not raw_href.startswith("blob:"):
-                sources.append((0, "直连", f"播放${urljoin(self.site_url, raw_href)}"))
+                sources.append((0, "直连", f"第1集${urljoin(self.site_url, raw_href)}"))
             elif work_id:
                 sources.append((
                     0,
@@ -420,69 +482,34 @@ class Spider:
         )
         return {"list": self._parse_vod_cards(soup, html)}
 
-    def _pick_stream_from_boot_json(self, text):
-        if not text:
-            return ""
-        m = re.search(
-            r'\{[^{}]*"contract"\s*:\s*"emp\.share-boot\.v1".*?"sources"\s*:\s*\[.*?\]',
-            text,
-            re.S,
+    def _is_direct_media(self, url):
+        return bool(
+            url
+            and url.startswith("http")
+            and not url.startswith("blob:")
+            and re.search(r"\.(?:m3u8|mp4)(?:\?|$)", url, re.I)
         )
-        if not m:
-            return ""
-        # 嘗試往外包一層大括號解析
-        start = text.rfind("{", 0, m.start() + 1)
-        if start == -1:
-            start = m.start()
-        depth = 0
-        end = -1
-        for i in range(start, len(text)):
-            ch = text[i]
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    end = i + 1
-                    break
-        if end == -1:
-            return ""
-        try:
-            data = json.loads(text[start:end])
-            sources = data.get("sources") or []
-            order = {"smart": 0, "line1": 1, "line2": 2, "line3": 3}
-            sources_sorted = sorted(
-                sources,
-                key=lambda s: order.get(str((s or {}).get("id") or ""), 99),
-            )
-            for s in sources_sorted:
-                u = str((s or {}).get("url") or "").replace("\\/", "/").strip()
-                if u.startswith("http") and not u.startswith("blob:"):
-                    return u
-        except Exception:
-            pass
-        return ""
 
     def _extract_stream_from_html(self, html):
         if not html:
             return ""
 
-        boot_url = self._pick_stream_from_boot_json(html)
-        if boot_url:
-            return boot_url
+        boot_sources = self._extract_boot_sources(html)
+        if boot_sources:
+            return boot_sources[0][1]
 
         soup = BeautifulSoup(html, "html.parser")
 
         source_el = soup.select_one('video source[src*=".m3u8"], source[src*=".mp4"]')
         if source_el:
             src = (source_el.get("src") or "").strip()
-            if src.startswith("http") and not src.startswith("blob:"):
+            if self._is_direct_media(src):
                 return src
 
         raw_link = soup.select_one("#rawSourceLink")
         if raw_link:
             href = (raw_link.get("href") or "").strip()
-            if href.startswith("http") and not href.startswith("blob:"):
+            if self._is_direct_media(href):
                 return href
 
         iframe = soup.select_one("#playerViewport iframe, iframe[src]")
@@ -492,7 +519,7 @@ class Spider:
             qs = parse_qs(parsed.query)
             if "url" in qs and qs["url"]:
                 candidate = unquote(qs["url"][0]).strip()
-                if candidate.startswith("http") and not candidate.startswith("blob:"):
+                if self._is_direct_media(candidate):
                     return candidate
 
         m_player = re.search(
@@ -502,7 +529,7 @@ class Spider:
             try:
                 data = json.loads(m_player.group(1))
                 play_url = (data.get("url") or "").replace("\\/", "/").strip()
-                if play_url.startswith("http") and not play_url.startswith("blob:"):
+                if self._is_direct_media(play_url):
                     return play_url
             except Exception:
                 pass
@@ -512,7 +539,7 @@ class Spider:
         )
         if m:
             url = m.group(1).replace("\\/", "/")
-            if not url.startswith("blob:"):
+            if self._is_direct_media(url):
                 return url
         return ""
 
@@ -523,31 +550,17 @@ class Spider:
             "Referer": "https://jimaoys97.com/",
         }
 
-        if raw_id.lstrip().startswith("{"):
-            boot_url = self._pick_stream_from_boot_json(raw_id)
-            if boot_url:
-                return {
-                    "parse": 0,
-                    "playUrl": "",
-                    "url": boot_url,
-                    "header": play_header,
-                }
+        if self._is_direct_media(raw_id):
+            return {
+                "parse": 0,
+                "playUrl": "",
+                "url": raw_id,
+                "header": play_header,
+            }
 
         target_url = (
             raw_id if raw_id.startswith("http") else urljoin(self.site_url, raw_id)
         )
-
-        if (
-            target_url.startswith("http")
-            and not target_url.startswith("blob:")
-            and re.search(r"\.(?:m3u8|mp4)(?:\?|$)", target_url, re.I)
-        ):
-            return {
-                "parse": 0,
-                "playUrl": "",
-                "url": target_url,
-                "header": play_header,
-            }
 
         html = self._fetch_html(target_url, referer=self.site_url + "/")
         stream_url = self._extract_stream_from_html(html)
@@ -559,7 +572,6 @@ class Spider:
                 "header": play_header,
             }
 
-        # 若主頁內嵌了 jx.937937.online/?url=...，再抓一層 iframe 嘗試抽 boot json
         if html:
             soup = BeautifulSoup(html, "html.parser")
             iframe = soup.select_one("#playerViewport iframe, iframe[src]")
