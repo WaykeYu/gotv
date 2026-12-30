@@ -1,5 +1,9 @@
 {
-  "js/xiaosa/XYQHiker/农民影视.json": {
+  "js/xiaosa/json/zz.json": {
+    "first_fail_date": "2026-12-30",
+    "last_fail_date": "2026-12-30"
+  },
+  "js/xiaosa/json/至臻.json": {
     "first_fail_date": "2026-12-30",
     "last_fail_date": "2026-12-30"
   }
