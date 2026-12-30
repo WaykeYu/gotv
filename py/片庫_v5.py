@@ -53,19 +53,11 @@ SERIES_FILTERS = [
 PLAYER_PRIORITY = {
     "jlm3u8": 0,
     "jlplayer": 1,
-    "rrmj": 2,
-    "qq": 3,
-    "qiyi": 4,
-    "youku": 5,
-    "mgtv": 6,
-    "bilibili": 7,
+    "qq": 2,
+    "qiyi": 3,
+    "youku": 4,
+    "bilibili": 5,
 }
-
-# 額外補齊的播放源（若頁面已存在同 data-line 會以頁面按鈕為準）
-EXTRA_LINE_SOURCES = [
-    {"line": "4623670", "player": "rrmj", "title": "人人"},
-    {"line": "10392580", "player": "mgtv", "title": "芒果"},
-]
 
 
 class Spider:
@@ -372,11 +364,6 @@ class Spider:
         sep = "&" if "?" in base else "?"
         return f"{base}{sep}{urlencode({'line': line_id, 'player': player})}"
 
-    def _format_source_name(self, label, player):
-        label = (label or player or "默认线路").strip()
-        player = (player or "").strip()
-        return f"{label}({player})" if (player and player not in label) else label
-
     def detailContent(self, ids):
         detail_url = ids[0] if ids else ""
         if not detail_url:
@@ -434,12 +421,12 @@ class Spider:
                 default_vid = m_vid.group(1)
 
         line_buttons = soup.select(
+            "#lineTabs .source-tabs .source-tab.line-tab, "
             "#lineOptions .source-tabs .source-tab.line-tab, "
             ".source-tabs .source-tab.line-tab, "
             ".source-tabs .source-tab"
         )
-        line_entries = []
-        seen_lines = set()
+        sources = []
 
         for btn in line_buttons:
             line_id = (btn.get("data-line") or "").strip()
@@ -451,27 +438,10 @@ class Spider:
                 or player
                 or "默认线路"
             )
-            key = line_id or player
-            if key and key in seen_lines:
-                continue
-            if key:
-                seen_lines.add(key)
-            line_entries.append((line_id, player, self._format_source_name(label, player)))
+            source_name = (
+                f"{label}({player})" if (player and player not in label) else label
+            )
 
-        for extra in EXTRA_LINE_SOURCES:
-            line_id = extra["line"]
-            player = extra["player"]
-            if line_id in seen_lines or player in seen_lines:
-                continue
-            seen_lines.add(line_id)
-            line_entries.append((
-                line_id,
-                player,
-                self._format_source_name(extra["title"], player),
-            ))
-
-        sources = []
-        for line_id, player, source_name in line_entries:
             ep_items = []
             if active_episodes and (line_id == active_line or not default_vid):
                 for ep_name, _, full_ep_url in active_episodes:
