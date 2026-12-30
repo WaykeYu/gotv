@@ -50,6 +50,10 @@ SERIES_FILTERS = [
     }
 ]
 
+# 需跳轉網頁的長影音平台，預設排除避免在播放器跳「需在网页播放」
+WEB_ONLY_PLAYERS = {"qq", "bilibili", "qiyi", "youku"}
+SKIP_WEB_PLAYERS = True
+
 PLAYER_PRIORITY = {
     "jlm3u8": 0,
     "jlplayer": 1,
@@ -333,8 +337,12 @@ class Spider:
                 label = str(s.get("label") or sid).strip()
                 url = str(s.get("url") or "").replace("\\/", "/").strip()
                 res = str((s.get("hints") or {}).get("declaredResolution") or "").strip()
-                if url.startswith("http") and not url.startswith("blob:"):
-                    name = f"{label}({res})" if res and res not in label else f"{label}({sid})"
+                if self._is_direct_media(url):
+                    name = (
+                        f"{label}({res})"
+                        if res and res not in label
+                        else f"{label}({sid})"
+                    )
                     result.append((BOOT_SOURCE_ORDER.get(sid, 99), name, url))
             result.sort(key=lambda x: x[0])
             return [(name, url) for _, name, url in result]
@@ -396,21 +404,22 @@ class Spider:
 
         sources = []  # (priority, line_name, ep_str)
 
-        # 1. 若詳情/播放頁直接帶 emp.share-boot.v1 多線路，優先拆出 smart / line1 / line2 / line3
+        # 1. 優先拆出 emp.share-boot.v1 多組 .m3u8 直連線路
         boot_sources = self._extract_boot_sources(html)
         for idx, (label, stream_url) in enumerate(boot_sources):
-            ep_str = "#".join(
-                f"{name}${stream_url}" for name, _, _ in ep_entries
-            )
+            ep_str = "#".join(f"{name}${stream_url}" for name, _, _ in ep_entries)
             sources.append((idx, label, ep_str))
 
-        # 2. 解析 #lineTabs 多平台線路（自营 / 资源站 / 腾讯视频 / B站 / 爱奇艺 / 优酷）
+        # 2. 解析 #lineTabs 線路（預設略過 qq/bilibili/qiyi/youku 網頁跳轉線）
         line_buttons = soup.select(
             "#lineTabs .source-tab.line-tab, .source-tabs .source-tab.line-tab"
         )
         for btn in line_buttons:
             line_id = (btn.get("data-line") or "").strip()
             player = (btn.get("data-player") or "").strip()
+            if SKIP_WEB_PLAYERS and player in WEB_ONLY_PLAYERS:
+                continue
+
             span_el = btn.find("span")
             label = (
                 (btn.get("title") or "").strip()
@@ -440,11 +449,11 @@ class Spider:
                 "#".join(ep_items),
             ))
 
-        # 3. 備援：rawSourceLink 或單一 /play/
+        # 3. 備援：若全部被過濾，改取 rawSourceLink 或 /play/
         if not sources:
             raw_link = soup.select_one("#rawSourceLink")
             raw_href = (raw_link.get("href") or "").strip() if raw_link else ""
-            if raw_href and not raw_href.startswith("blob:"):
+            if self._is_direct_media(raw_href):
                 sources.append((0, "直连", f"第1集${urljoin(self.site_url, raw_href)}"))
             elif work_id:
                 sources.append((
@@ -490,37 +499,43 @@ class Spider:
             and re.search(r"\.(?:m3u8|mp4)(?:\?|$)", url, re.I)
         )
 
-    def _extract_stream_from_html(self, html):
-        if not html:
-            return ""
+    def _unwrap_jx_url(self, url):
+        parsed = urlparse(url or "")
+        qs = parse_qs(parsed.query)
+        if "url" in qs and qs["url"]:
+            candidate = unquote(qs["url"][0]).strip()
+            if self._is_direct_media(candidate):
+                return candidate
+        return ""
 
-        boot_sources = self._extract_boot_sources(html)
-        if boot_sources:
-            return boot_sources[0][1]
+    def _extract_stream_candidates(self, html):
+        urls = []
+        if not html:
+            return urls
+
+        for _, u in self._extract_boot_sources(html):
+            if u not in urls:
+                urls.append(u)
 
         soup = BeautifulSoup(html, "html.parser")
 
-        source_el = soup.select_one('video source[src*=".m3u8"], source[src*=".mp4"]')
-        if source_el:
-            src = (source_el.get("src") or "").strip()
-            if self._is_direct_media(src):
-                return src
+        for el in soup.select('video source[src], source[src]'):
+            src = (el.get("src") or "").strip()
+            if self._is_direct_media(src) and src not in urls:
+                urls.append(src)
 
         raw_link = soup.select_one("#rawSourceLink")
         if raw_link:
             href = (raw_link.get("href") or "").strip()
-            if self._is_direct_media(href):
-                return href
+            if self._is_direct_media(href) and href not in urls:
+                urls.append(href)
 
         iframe = soup.select_one("#playerViewport iframe, iframe[src]")
         if iframe:
             src = (iframe.get("src") or "").strip()
-            parsed = urlparse(src)
-            qs = parse_qs(parsed.query)
-            if "url" in qs and qs["url"]:
-                candidate = unquote(qs["url"][0]).strip()
-                if self._is_direct_media(candidate):
-                    return candidate
+            unwrapped = self._unwrap_jx_url(src)
+            if unwrapped and unwrapped not in urls:
+                urls.append(unwrapped)
 
         m_player = re.search(
             r"var\s+player_aaaa\s*=\s*(\{.*?\})\s*</script>", html, re.S
@@ -529,19 +544,42 @@ class Spider:
             try:
                 data = json.loads(m_player.group(1))
                 play_url = (data.get("url") or "").replace("\\/", "/").strip()
-                if self._is_direct_media(play_url):
-                    return play_url
+                if self._is_direct_media(play_url) and play_url not in urls:
+                    urls.append(play_url)
             except Exception:
                 pass
 
-        m = re.search(
+        for m in re.findall(
             r'(https?://[^\s\'"<>\\]+\.(?:m3u8|mp4)[^\s\'"<>\\]*)', html, re.I
-        )
-        if m:
-            url = m.group(1).replace("\\/", "/")
-            if self._is_direct_media(url):
-                return url
-        return ""
+        ):
+            clean = m.replace("\\/", "/").strip()
+            if self._is_direct_media(clean) and clean not in urls:
+                urls.append(clean)
+
+        return urls
+
+    def _probe_media_url(self, url, referer):
+        try:
+            resp = self.session.get(
+                url,
+                headers={
+                    "User-Agent": self.headers["User-Agent"],
+                    "Referer": referer,
+                },
+                stream=True,
+                timeout=6,
+                verify=False,
+            )
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            head = resp.raw.read(64) if resp.raw else b""
+            resp.close()
+            if resp.status_code in (200, 206):
+                if "text/html" in ctype and b"#extm3u" not in head.lower():
+                    return False
+                return True
+        except Exception:
+            pass
+        return False
 
     def playerContent(self, flag, id, vipFlags):
         raw_id = (id or "").strip()
@@ -549,6 +587,15 @@ class Spider:
             "User-Agent": self.headers["User-Agent"],
             "Referer": "https://jimaoys97.com/",
         }
+
+        unwrapped_id = self._unwrap_jx_url(raw_id)
+        if unwrapped_id:
+            return {
+                "parse": 0,
+                "playUrl": "",
+                "url": unwrapped_id,
+                "header": play_header,
+            }
 
         if self._is_direct_media(raw_id):
             return {
@@ -563,30 +610,33 @@ class Spider:
         )
 
         html = self._fetch_html(target_url, referer=self.site_url + "/")
-        stream_url = self._extract_stream_from_html(html)
-        if stream_url:
-            return {
-                "parse": 0,
-                "playUrl": "",
-                "url": stream_url,
-                "header": play_header,
-            }
+        candidates = self._extract_stream_candidates(html)
 
-        if html:
+        if not candidates and html:
             soup = BeautifulSoup(html, "html.parser")
             iframe = soup.select_one("#playerViewport iframe, iframe[src]")
             if iframe:
                 iframe_src = (iframe.get("src") or "").strip()
                 if iframe_src.startswith("http"):
                     iframe_html = self._fetch_html(iframe_src, referer=target_url)
-                    stream_url = self._extract_stream_from_html(iframe_html)
-                    if stream_url:
-                        return {
-                            "parse": 0,
-                            "playUrl": "",
-                            "url": stream_url,
-                            "header": play_header,
-                        }
+                    candidates = self._extract_stream_candidates(iframe_html)
+
+        for stream_url in candidates:
+            if self._probe_media_url(stream_url, play_header["Referer"]):
+                return {
+                    "parse": 0,
+                    "playUrl": "",
+                    "url": stream_url,
+                    "header": play_header,
+                }
+
+        if candidates:
+            return {
+                "parse": 0,
+                "playUrl": "",
+                "url": candidates[0],
+                "header": play_header,
+            }
 
         return {
             "parse": 1,
