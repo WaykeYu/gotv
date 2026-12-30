@@ -53,11 +53,19 @@ SERIES_FILTERS = [
 PLAYER_PRIORITY = {
     "jlm3u8": 0,
     "jlplayer": 1,
-    "qq": 2,
-    "qiyi": 3,
-    "youku": 4,
-    "bilibili": 5,
+    "rrmj": 2,
+    "qq": 3,
+    "qiyi": 4,
+    "youku": 5,
+    "mgtv": 6,
+    "bilibili": 7,
 }
+
+# 額外補齊的播放源（若頁面已存在同 data-line 會以頁面按鈕為準）
+EXTRA_LINE_SOURCES = [
+    {"line": "4623670", "player": "rrmj", "title": "人人"},
+    {"line": "10392580", "player": "mgtv", "title": "芒果"},
+]
 
 
 class Spider:
@@ -364,6 +372,11 @@ class Spider:
         sep = "&" if "?" in base else "?"
         return f"{base}{sep}{urlencode({'line': line_id, 'player': player})}"
 
+    def _format_source_name(self, label, player):
+        label = (label or player or "默认线路").strip()
+        player = (player or "").strip()
+        return f"{label}({player})" if (player and player not in label) else label
+
     def detailContent(self, ids):
         detail_url = ids[0] if ids else ""
         if not detail_url:
@@ -390,7 +403,6 @@ class Spider:
         desc_el = soup.select_one(".detail-info .detail-desc p:not(:empty)")
         vod_content = desc_el.get_text(" ", strip=True) if desc_el else ""
 
-        # 1. 解析目前渲染在 #workEpisodes 的選集清單
         ep_anchors = soup.select(
             '#workEpisodes a.ep-btn[href*="/play/"], '
             '#episodes .ep-grid a[href*="/play/"], '
@@ -421,13 +433,13 @@ class Spider:
             if m_vid:
                 default_vid = m_vid.group(1)
 
-        # 2. 解析各播放線路（#lineOptions .source-tab.line-tab）
         line_buttons = soup.select(
             "#lineOptions .source-tabs .source-tab.line-tab, "
             ".source-tabs .source-tab.line-tab, "
             ".source-tabs .source-tab"
         )
-        sources = []
+        line_entries = []
+        seen_lines = set()
 
         for btn in line_buttons:
             line_id = (btn.get("data-line") or "").strip()
@@ -439,10 +451,27 @@ class Spider:
                 or player
                 or "默认线路"
             )
-            source_name = (
-                f"{label}({player})" if (player and player not in label) else label
-            )
+            key = line_id or player
+            if key and key in seen_lines:
+                continue
+            if key:
+                seen_lines.add(key)
+            line_entries.append((line_id, player, self._format_source_name(label, player)))
 
+        for extra in EXTRA_LINE_SOURCES:
+            line_id = extra["line"]
+            player = extra["player"]
+            if line_id in seen_lines or player in seen_lines:
+                continue
+            seen_lines.add(line_id)
+            line_entries.append((
+                line_id,
+                player,
+                self._format_source_name(extra["title"], player),
+            ))
+
+        sources = []
+        for line_id, player, source_name in line_entries:
             ep_items = []
             if active_episodes and (line_id == active_line or not default_vid):
                 for ep_name, _, full_ep_url in active_episodes:
@@ -472,14 +501,12 @@ class Spider:
         play_from_list = [s[1] for s in sources]
         play_url_list = [s[2] for s in sources]
 
-        # 3. 若無線路按鈕但有選集連結，退回單一線路
         if not play_from_list and active_episodes:
             play_from_list.append("默认线路")
             play_url_list.append(
                 "#".join(f"{name}${url}" for name, _, url in active_episodes)
             )
 
-        # 4. 最後退回傳統 /vodplay/
         if not play_from_list:
             ep_items = []
             for a in soup.select('a[href*="/vodplay/"]'):
@@ -521,14 +548,17 @@ class Spider:
         line_id = (qs.get("line") or [""])[0]
         player = (qs.get("player") or [""])[0]
 
-        # 從路徑補齊 line_id / vid
         path_info = self._parse_play_path(parsed.path)
         vid = path_info[0] if path_info else ""
         if not line_id and path_info:
             line_id = path_info[1]
         ep_num = path_info[2] if path_info else "1"
 
-        clean_play_url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}" if parsed.scheme else target_url
+        clean_play_url = (
+            f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+            if parsed.scheme
+            else target_url
+        )
         play_header = {
             "User-Agent": self.headers["User-Agent"],
             "Referer": self.site_url + "/",
@@ -550,7 +580,12 @@ class Spider:
                 try:
                     resp = self.session.get(
                         api_url,
-                        params={"id": vid, "line": line_id, "ep": ep_num, "player": player},
+                        params={
+                            "id": vid,
+                            "line": line_id,
+                            "ep": ep_num,
+                            "player": player,
+                        },
                         timeout=8,
                         verify=False,
                     )
