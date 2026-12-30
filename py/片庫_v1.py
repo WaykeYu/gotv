@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import json
 import re
-from urllib.parse import parse_qs, unquote, urljoin, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlparse
 import requests
 import urllib3
 from bs4 import BeautifulSoup
@@ -50,24 +50,25 @@ SERIES_FILTERS = [
     }
 ]
 
-# 需跳轉網頁的長影音平台，預設排除避免在播放器跳「需在网页播放」
+# 需跳轉網頁的長影音平台，預設排除避免在 Koreplay 跳出網頁播放提示
 WEB_ONLY_PLAYERS = {"qq", "bilibili", "qiyi", "youku"}
 SKIP_WEB_PLAYERS = True
 
+# 自營與資源站最優先
 PLAYER_PRIORITY = {
     "jlm3u8": 0,
     "jlplayer": 1,
-    "qq": 2,
-    "qiyi": 3,
-    "youku": 4,
-    "bilibili": 5,
+    "qq": 90,
+    "qiyi": 91,
+    "youku": 92,
+    "bilibili": 93,
 }
 
 BOOT_SOURCE_ORDER = {
-    "smart": 0,
-    "line1": 1,
-    "line2": 2,
-    "line3": 3,
+    "smart": 10,
+    "line1": 11,
+    "line2": 12,
+    "line3": 13,
 }
 
 
@@ -300,6 +301,14 @@ class Spider:
         m = re.search(r"/(?:work|play|voddetail|detail|vod)/(\d+)", url or "")
         return m.group(1) if m else ""
 
+    def _is_direct_media(self, url):
+        return bool(
+            url
+            and url.startswith("http")
+            and not url.startswith("blob:")
+            and re.search(r"\.(?:m3u8|mp4)(?:\?|$)", url, re.I)
+        )
+
     def _extract_boot_sources(self, text):
         if not text:
             return []
@@ -343,11 +352,21 @@ class Spider:
                         if res and res not in label
                         else f"{label}({sid})"
                     )
-                    result.append((BOOT_SOURCE_ORDER.get(sid, 99), name, url))
+                    result.append((BOOT_SOURCE_ORDER.get(sid, 50), name, url))
             result.sort(key=lambda x: x[0])
-            return [(name, url) for _, name, url in result]
+            return [(prio, name, url) for prio, name, url in result]
         except Exception:
             return []
+
+    def _build_line_play_url(self, work_url, work_id, line_id, ep_num, player, href=""):
+        if work_id and line_id:
+            base = urljoin(self.site_url, f"/play/{work_id}/{line_id}/{ep_num}")
+        elif href:
+            base = urljoin(self.site_url, href)
+        else:
+            base = work_url
+        query = urlencode({k: v for k, v in (("line", line_id), ("player", player)) if v})
+        return f"{base}?{query}" if query else base
 
     def detailContent(self, ids):
         raw_url = ids[0] if ids else ""
@@ -404,13 +423,7 @@ class Spider:
 
         sources = []  # (priority, line_name, ep_str)
 
-        # 1. 優先拆出 emp.share-boot.v1 多組 .m3u8 直連線路
-        boot_sources = self._extract_boot_sources(html)
-        for idx, (label, stream_url) in enumerate(boot_sources):
-            ep_str = "#".join(f"{name}${stream_url}" for name, _, _ in ep_entries)
-            sources.append((idx, label, ep_str))
-
-        # 2. 解析 #lineTabs 線路（預設略過 qq/bilibili/qiyi/youku 網頁跳轉線）
+        # 1. 解析 #lineTabs 線路（自營 jlm3u8、資源站 jlplayer 最優先）
         line_buttons = soup.select(
             "#lineTabs .source-tab.line-tab, .source-tabs .source-tab.line-tab"
         )
@@ -433,41 +446,49 @@ class Spider:
 
             ep_items = []
             for ep_name, ep_num, href in ep_entries:
-                if href:
-                    play_url = urljoin(self.site_url, href)
-                elif work_id and line_id:
-                    play_url = urljoin(
-                        self.site_url, f"/play/{work_id}/{line_id}/{ep_num}"
-                    )
-                else:
-                    play_url = work_url
+                play_url = self._build_line_play_url(
+                    work_url, work_id, line_id, ep_num, player, href
+                )
                 ep_items.append(f"{ep_name}${play_url}")
 
             sources.append((
-                20 + PLAYER_PRIORITY.get(player, 99),
+                PLAYER_PRIORITY.get(player, 30),
                 line_name,
                 "#".join(ep_items),
             ))
 
-        # 3. 備援：若全部被過濾，改取 rawSourceLink 或 /play/
+        # 2. 加入 emp.share-boot.v1 多組 .m3u8 直連分流（排在自營/資源站之後）
+        for prio, label, stream_url in self._extract_boot_sources(html):
+            ep_str = "#".join(f"{name}${stream_url}" for name, _, _ in ep_entries)
+            sources.append((prio, label, ep_str))
+
+        # 3. 備援：rawSourceLink 或單一 /play/
         if not sources:
             raw_link = soup.select_one("#rawSourceLink")
             raw_href = (raw_link.get("href") or "").strip() if raw_link else ""
             if self._is_direct_media(raw_href):
-                sources.append((0, "直连", f"第1集${urljoin(self.site_url, raw_href)}"))
+                sources.append((0, "自营直连", f"第1集${urljoin(self.site_url, raw_href)}"))
             elif work_id:
                 sources.append((
                     0,
                     "默认线路",
                     "#".join(
-                        f"{name}${urljoin(self.site_url, href or f'/play/{work_id}/0/{num}')}"
+                        f"{name}${urljoin(self.site_url, href or f'/play/{work_id}/10391690/{num}')}"
                         for name, num, href in ep_entries
                     ),
                 ))
 
         sources.sort(key=lambda x: x[0])
-        play_from_list = [s[1] for s in sources]
-        play_url_list = [s[2] for s in sources]
+
+        seen_from = set()
+        play_from_list = []
+        play_url_list = []
+        for _, line_name, ep_str in sources:
+            if not line_name or not ep_str or line_name in seen_from:
+                continue
+            seen_from.add(line_name)
+            play_from_list.append(line_name)
+            play_url_list.append(ep_str)
 
         return {
             "list": [{
@@ -491,14 +512,6 @@ class Spider:
         )
         return {"list": self._parse_vod_cards(soup, html)}
 
-    def _is_direct_media(self, url):
-        return bool(
-            url
-            and url.startswith("http")
-            and not url.startswith("blob:")
-            and re.search(r"\.(?:m3u8|mp4)(?:\?|$)", url, re.I)
-        )
-
     def _unwrap_jx_url(self, url):
         parsed = urlparse(url or "")
         qs = parse_qs(parsed.query)
@@ -513,13 +526,13 @@ class Spider:
         if not html:
             return urls
 
-        for _, u in self._extract_boot_sources(html):
+        for _, _, u in self._extract_boot_sources(html):
             if u not in urls:
                 urls.append(u)
 
         soup = BeautifulSoup(html, "html.parser")
 
-        for el in soup.select('video source[src], source[src]'):
+        for el in soup.select("video source[src], source[src]"):
             src = (el.get("src") or "").strip()
             if self._is_direct_media(src) and src not in urls:
                 urls.append(src)
