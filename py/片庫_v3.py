@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import json
 import re
-from urllib.parse import parse_qs, unquote, urljoin, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlparse
 import requests
 import urllib3
 from bs4 import BeautifulSoup
@@ -50,23 +50,25 @@ SERIES_FILTERS = [
     }
 ]
 
-# 預設保留全部 6 條線路，自營與資源站最優先
-DEFAULT_LINES = [
-    (0, "10391690", "jlm3u8", "自营"),
-    (1, "10391691", "jlplayer", "资源站"),
-    (2, "10392373", "qq", "腾讯视频"),
-    (3, "10392371", "bilibili", "B站"),
-    (4, "10392372", "qiyi", "爱奇艺"),
-    (5, "10392370", "youku", "优酷"),
-]
+SHOW_CATEGORIES = {
+    "show_short": {"kind": "普通短剧", "sort": "updated"},
+    "show_ai_comic": {"kind": "AI漫剧", "sort": "updated"},
+    "show_doc": {"kind": "纪录片", "sort": ""},
+    "show_sports": {"kind": "体育赛事", "sort": ""},
+}
 
+# 需跳轉網頁的長影音平台，預設排除避免在 Koreplay 跳出網頁播放提示
+WEB_ONLY_PLAYERS = {"qq", "bilibili", "qiyi", "youku"}
+SKIP_WEB_PLAYERS = True
+
+# 自營與資源站最優先
 PLAYER_PRIORITY = {
     "jlm3u8": 0,
     "jlplayer": 1,
-    "qq": 2,
-    "bilibili": 3,
-    "qiyi": 4,
-    "youku": 5,
+    "qq": 90,
+    "qiyi": 91,
+    "youku": 92,
+    "bilibili": 93,
 }
 
 BOOT_SOURCE_ORDER = {
@@ -260,6 +262,10 @@ class Spider:
             {"type_id": "37", "type_name": "剧集"},
             {"type_id": "43", "type_name": "动漫"},
             {"type_id": "45", "type_name": "综艺"},
+            {"type_id": "show_short", "type_name": "普通短剧"},
+            {"type_id": "show_ai_comic", "type_name": "AI漫剧"},
+            {"type_id": "show_doc", "type_name": "纪录片"},
+            {"type_id": "show_sports", "type_name": "体育赛事"},
         ]
         filters = {"20": MOVIE_FILTERS, "37": SERIES_FILTERS}
         soup, html = self._get_soup(self.site_url)
@@ -272,6 +278,23 @@ class Spider:
     def categoryContent(self, tid, pg, filter_flag, extend):
         target_tid = str((extend or {}).get("tid") or tid)
         page = str(pg or "1")
+        page_num = int(page) if str(page).isdigit() else 1
+
+        if target_tid in SHOW_CATEGORIES:
+            cfg = SHOW_CATEGORIES[target_tid]
+            params = {"page": page_num, "kind": cfg["kind"]}
+            if cfg["sort"]:
+                params["sort"] = cfg["sort"]
+            soup, html = self._get_soup(f"{self.site_url}/show", params=params)
+            vod_list = self._parse_vod_cards(soup, html)
+            return {
+                "list": vod_list,
+                "page": page_num,
+                "pagecount": 999 if vod_list else page_num,
+                "limit": len(vod_list),
+                "total": 9999 if vod_list else 0,
+            }
+
         candidates = (
             [
                 f"{self.site_url}/vodtype/{target_tid}.html",
@@ -293,7 +316,6 @@ class Spider:
             vod_list = self._parse_vod_cards(soup, html)
             if vod_list:
                 break
-        page_num = int(page) if str(page).isdigit() else 1
         return {
             "list": vod_list,
             "page": page_num,
@@ -350,12 +372,28 @@ class Spider:
                 sid = str(s.get("id") or "line").strip()
                 label = str(s.get("label") or sid).strip()
                 url = str(s.get("url") or "").replace("\\/", "/").strip()
+                res = str((s.get("hints") or {}).get("declaredResolution") or "").strip()
                 if self._is_direct_media(url):
-                    result.append((BOOT_SOURCE_ORDER.get(sid, 50), label, url))
+                    name = (
+                        f"{label}({res})"
+                        if res and res not in label
+                        else f"{label}({sid})"
+                    )
+                    result.append((BOOT_SOURCE_ORDER.get(sid, 50), name, url))
             result.sort(key=lambda x: x[0])
-            return result
+            return [(prio, name, url) for prio, name, url in result]
         except Exception:
             return []
+
+    def _build_line_play_url(self, work_url, work_id, line_id, ep_num, player, href=""):
+        if work_id and line_id:
+            base = urljoin(self.site_url, f"/play/{work_id}/{line_id}/{ep_num}")
+        elif href:
+            base = urljoin(self.site_url, href)
+        else:
+            base = work_url
+        query = urlencode({k: v for k, v in (("line", line_id), ("player", player)) if v})
+        return f"{base}?{query}" if query else base
 
     def detailContent(self, ids):
         raw_url = ids[0] if ids else ""
@@ -410,14 +448,17 @@ class Spider:
         if not ep_entries:
             ep_entries.append(("第1集", "1", ""))
 
-        # 1. 收集頁面上所有 #lineTabs 線路
-        parsed_lines = {}
+        sources = []
+
         line_buttons = soup.select(
             "#lineTabs .source-tab.line-tab, .source-tabs .source-tab.line-tab"
         )
         for btn in line_buttons:
             line_id = (btn.get("data-line") or "").strip()
             player = (btn.get("data-player") or "").strip()
+            if SKIP_WEB_PLAYERS and player in WEB_ONLY_PLAYERS:
+                continue
+
             span_el = btn.find("span")
             label = (
                 (btn.get("title") or "").strip()
@@ -425,40 +466,41 @@ class Spider:
                 or player
                 or "默认线路"
             )
-            key = line_id or player or label
-            parsed_lines[key] = (
-                PLAYER_PRIORITY.get(player, 20),
-                line_id,
-                player,
-                label,
+            line_name = (
+                f"{label}({player})" if (player and player not in label) else label
             )
 
-        # 2. 若不足 6 條，以 DEFAULT_LINES 補齊，確保六條線路都列出
-        for prio, line_id, player, label in DEFAULT_LINES:
-            if line_id not in parsed_lines and player not in {
-                v[2] for v in parsed_lines.values()
-            }:
-                parsed_lines[line_id] = (prio, line_id, player, label)
-
-        sources = []
-        for prio, line_id, player, label in parsed_lines.values():
             ep_items = []
             for ep_name, ep_num, href in ep_entries:
-                if work_id and line_id:
-                    play_url = urljoin(
-                        self.site_url, f"/play/{work_id}/{line_id}/{ep_num}"
-                    )
-                elif href:
-                    play_url = urljoin(self.site_url, href)
-                else:
-                    play_url = work_url
+                play_url = self._build_line_play_url(
+                    work_url, work_id, line_id, ep_num, player, href
+                )
                 ep_items.append(f"{ep_name}${play_url}")
-            sources.append((prio, label, "#".join(ep_items)))
 
-        # 3. 附加 emp.share-boot.v1 直連分流（排在六條平台線之後）
+            sources.append((
+                PLAYER_PRIORITY.get(player, 30),
+                line_name,
+                "#".join(ep_items),
+            ))
+
         for prio, label, stream_url in self._extract_boot_sources(html):
             ep_str = "#".join(f"{name}${stream_url}" for name, _, _ in ep_entries)
             sources.append((prio, label, ep_str))
+
+        if not sources:
+            raw_link = soup.select_one("#rawSourceLink")
+            raw_href = (raw_link.get("href") or "").strip() if raw_link else ""
+            if self._is_direct_media(raw_href):
+                sources.append((0, "自营直连", f"第1集${urljoin(self.site_url, raw_href)}"))
+            elif work_id:
+                sources.append((
+                    0,
+                    "默认线路",
+                    "#".join(
+                        f"{name}${urljoin(self.site_url, href or f'/play/{work_id}/10391690/{num}')}"
+                        for name, num, href in ep_entries
+                    ),
+                ))
 
         sources.sort(key=lambda x: x[0])
 
@@ -553,6 +595,29 @@ class Spider:
 
         return urls
 
+    def _probe_media_url(self, url, referer):
+        try:
+            resp = self.session.get(
+                url,
+                headers={
+                    "User-Agent": self.headers["User-Agent"],
+                    "Referer": referer,
+                },
+                stream=True,
+                timeout=6,
+                verify=False,
+            )
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            head = resp.raw.read(64) if resp.raw else b""
+            resp.close()
+            if resp.status_code in (200, 206):
+                if "text/html" in ctype and b"#extm3u" not in head.lower():
+                    return False
+                return True
+        except Exception:
+            pass
+        return False
+
     def playerContent(self, flag, id, vipFlags):
         raw_id = (id or "").strip()
         play_header = {
@@ -592,6 +657,15 @@ class Spider:
                 if iframe_src.startswith("http"):
                     iframe_html = self._fetch_html(iframe_src, referer=target_url)
                     candidates = self._extract_stream_candidates(iframe_html)
+
+        for stream_url in candidates:
+            if self._probe_media_url(stream_url, play_header["Referer"]):
+                return {
+                    "parse": 0,
+                    "playUrl": "",
+                    "url": stream_url,
+                    "header": play_header,
+                }
 
         if candidates:
             return {
