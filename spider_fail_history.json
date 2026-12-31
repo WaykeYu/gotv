@@ -1,10 +1,6 @@
 {
-  "js/xiaosa/XBPQ/三四影视.json": {
-    "first_fail_date": "2026-12-30",
-    "last_fail_date": "2026-12-30"
-  },
-  "js/s/三四影视.json": {
-    "first_fail_date": "2026-12-30",
-    "last_fail_date": "2026-12-30"
+  "py/如意影視_v9.py": {
+    "first_fail_date": "2026-12-31",
+    "last_fail_date": "2026-12-31"
   }
 }
