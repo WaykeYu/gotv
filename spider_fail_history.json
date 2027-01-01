@@ -2,5 +2,9 @@
   "js/s/可可影视1.json": {
     "first_fail_date": "2027-01-01",
     "last_fail_date": "2027-01-01"
+  },
+  "collect/短剧专辑.json": {
+    "first_fail_date": "2027-01-01",
+    "last_fail_date": "2027-01-01"
   }
 }
