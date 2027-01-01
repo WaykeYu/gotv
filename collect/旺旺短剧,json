@@ -1,0 +1,9 @@
+    {
+      "key": "旺旺短剧",
+      "name": "旺旺短剧┃刺桐",
+      "type": 1,
+      "api": "https://api.wwzy.tv/api.php/provide/vod/",
+      "url": "https://jkk.zyzqcb.cc/jkk.php?url=",
+      "searchable": 1,
+      "quickSearch": 1
+    }
